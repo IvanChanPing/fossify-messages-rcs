@@ -21,14 +21,20 @@ the clean SOURCE-CODE integration instead, per the TextRCS Integration Kit.
   - gradle deps added to `app/build.gradle.kts` (JNA 5.13.0@aar +
     kotlinx-coroutines core/android 1.7.3).
 
-**NEXT STEP:** M2 — copy the glue import-closure into
-`app/src/main/kotlin/com/textrcs/` and ADAPT the 4 Textra-coupled files:
-TextraDbBridge (→ write via Fossify `insertNewSMS`+`messagesDB`+notif), drop
-SmsPdu+MmsPdu (only TextraDbBridge used them), ScreenTracer (→ Logcat +
-auto-log-upload), TypingIndicator (→ neuter reflection). Then compile
-`:app:compileFossDebugKotlin` green. Do NOT copy control/RemoteControl*, the
-diag smoke/self-test providers, or protocol/longpoll unless the closure needs
-them (scope discipline).
+**NEXT STEP:** M3+M4 wiring (user chose caps 1–3 first, reactions later). In
+`AndroidManifest.xml`: add INTERNET + FOREGROUND_SERVICE(+_DATA_SYNC) perms,
+register `PairingActivity` (no LAUNCHER) + `ReceiveService`
+(foregroundServiceType=dataSync). In `App.onCreate`: `AppRef.init(this)`, and
+`RustBridge.start()`/`ReceiveService` if `SessionStore.load()` has a session.
+Add a "Connect Google Messages" row in SettingsActivity → launches
+PairingActivity. Wire SEND: Fossify's send path (ThreadActivity →
+MessagingUtils.sendSmsMessage) should also call `SendManager.sendText` /
+`RustBridge.sendText` when paired (so text/group send goes RCS). Then M5 spam +
+media-MMS proper store. Build after each.
+
+VERIFIED GOTCHA (2026-07-10): Kotlin block comments NEST — a literal `/*` inside
+a KDoc (e.g. writing `control/*`) opens an unclosed nested comment and breaks the
+file. Don't put `/*` in comments.
 
 **Repo real path:** `/mnt/HC_Volume_105518598/agent-work/projects/fossify-messages`
 (`/root/agent-work/projects/fossify-messages` is a symlink to it).
@@ -37,9 +43,12 @@ them (scope discipline).
 - [x] M0  Kit: add login-page instruction (Instructions for the AI.md §3.8)
 - [x] M1  Engine drop-in: .so + binding + gradle deps  (compile pending)
 - [x] M1v Build green — `:app:compileFossDebugKotlin` BUILD SUCCESSFUL (EXIT 0) 2026-07-10
-- [ ] M2  Copy glue (bridge/receive/send/control/gmproto/ui/anim) + write the
-          Fossify STORE ADAPTER (replace `TextraDbBridge` body; keep the 6
-          `write*` signatures) writing via Fossify's store. Build green.
+- [x] M2  Glue copied (protocol/**, gmproto/**, RustBridge, receive/*, SendManager,
+          PairingActivity, PairingTrace, LogUploader) + stubs (Hooks, ScreenTracer,
+          TypingIndicator) + Fossify STORE ADAPTER `TextraDbBridge` + `AppRef` —
+          `:app:compileFossDebugKotlin` BUILD SUCCESSFUL 2026-07-10. Caps 1–3 text
+          paths implemented; media-MMS = caption+file (proper MMS store = M-MMS TODO);
+          reactions deferred (cap 4, user chose later).
 - [ ] M3  Login/pairing page: PairingActivity + SessionStore; manifest;
           "Connect Google Messages" row in SettingsActivity + settings XML.
 - [ ] M4  ReceiveService in manifest + start-if-paired at launch (App.onCreate);

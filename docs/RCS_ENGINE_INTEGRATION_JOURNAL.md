@@ -1,0 +1,127 @@
+# Fossify Messages — Google Messages RCS engine integration (journal)
+
+## CURRENT STATE / NEXT STEP
+**Goal:** Drop the TextRCS Rust engine (`textrcs_libgm`, a mautrix-gmessages
+Google-Messages-for-web RCS relay client) into **Fossify Messages** (genuine
+Kotlin source, `github.com/FossifyOrg/Messages`, cloned at
+`/root/agent-work/projects/fossify-messages`), fully wire it (send/receive),
+ADD a Google login/pairing page (Fossify has none), and ADD the on-device
+spam block into Fossify's receive filter. Contrast: the *other* session is
+smali-injecting the same engine into the closed Google Messages APK — we do
+the clean SOURCE-CODE integration instead, per the TextRCS Integration Kit.
+
+**DONE (this session, 2026-07-10):**
+- M0 kit doc: appended `SECTION 3.8` (login-page-required instruction) to
+  `…/TextRCS Integration Kit/Instructions for the AI.md`. VERIFIED present.
+- M1 engine drop-in (VERIFIED):
+  - 4 ABI `libtextrcs_libgm.so` → `app/src/main/jniLibs/<abi>/` (arm64-v8a
+    confirmed ELF aarch64).
+  - UniFFI binding → `app/src/main/kotlin/uniffi/textrcs_libgm/textrcs_libgm.kt`
+    (`package uniffi.textrcs_libgm`, `class RustClient` present).
+  - gradle deps added to `app/build.gradle.kts` (JNA 5.13.0@aar +
+    kotlinx-coroutines core/android 1.7.3).
+
+**NEXT STEP:** M2 — copy the glue import-closure into
+`app/src/main/kotlin/com/textrcs/` and ADAPT the 4 Textra-coupled files:
+TextraDbBridge (→ write via Fossify `insertNewSMS`+`messagesDB`+notif), drop
+SmsPdu+MmsPdu (only TextraDbBridge used them), ScreenTracer (→ Logcat +
+auto-log-upload), TypingIndicator (→ neuter reflection). Then compile
+`:app:compileFossDebugKotlin` green. Do NOT copy control/RemoteControl*, the
+diag smoke/self-test providers, or protocol/longpoll unless the closure needs
+them (scope discipline).
+
+**Repo real path:** `/mnt/HC_Volume_105518598/agent-work/projects/fossify-messages`
+(`/root/agent-work/projects/fossify-messages` is a symlink to it).
+
+## MILESTONES
+- [x] M0  Kit: add login-page instruction (Instructions for the AI.md §3.8)
+- [x] M1  Engine drop-in: .so + binding + gradle deps  (compile pending)
+- [x] M1v Build green — `:app:compileFossDebugKotlin` BUILD SUCCESSFUL (EXIT 0) 2026-07-10
+- [ ] M2  Copy glue (bridge/receive/send/control/gmproto/ui/anim) + write the
+          Fossify STORE ADAPTER (replace `TextraDbBridge` body; keep the 6
+          `write*` signatures) writing via Fossify's store. Build green.
+- [ ] M3  Login/pairing page: PairingActivity + SessionStore; manifest;
+          "Connect Google Messages" row in SettingsActivity + settings XML.
+- [ ] M4  ReceiveService in manifest + start-if-paired at launch (App.onCreate);
+          wire send path (ThreadActivity send → RustBridge/SendManager when paired).
+- [ ] M5  Spam block: call engine `spamClassifyOffline(text,sender)` inside
+          Fossify receive filter (ReceiverUtils/SmsReceiver) + Settings toggle;
+          auto-log-upload diag.
+- [ ] M6  Build signed APK → repo root + serve via Caddy; device test script.
+
+## VERIFIED CONTRACTS (read this session — do not re-derive)
+### Engine FFI (uniffi.textrcs_libgm)
+- `RustClient(session: RustSession)`; `suspend connect(sink: RustEventSink)`
+  starts long-poll; `sendText(phone,body)`, `markRead`, `fetchMessages`,
+  `listConversations`, `isConnected`, `disconnect`, `downloadMedia`.
+- `RustEventSink` (host IMPLEMENTS): `onDataEvent(action:Int,
+  decryptedData:ByteArray?, unencryptedData:ByteArray?, isOld:Boolean)`,
+  `onPhoneNotResponding()`, `onPhoneRespondingAgain()`, `onPairEvent(route:Int)`.
+- `RustSession` = record (tachyon token, session keys, device protobytes,
+  cookies, PKCS#8 refresh key, dest reg id). Built at pairing time.
+- Spam FFI (pull-style): `spamConfigure`, `spamRefreshFeeds`,
+  `spamClassify(text,sender)`, `spamClassifyOffline(text,sender)` [SYNC — use
+  on receive thread before storing], `spamStatus`, `version`.
+
+### Kit glue (`…/App Integration Source/com/textrcs/`)
+Reuse as-is: `bridge/RustBridge.kt` (owns RustClient, implements RustEventSink;
+`sendText`, `downloadMedia`), `receive/IncomingMessageHandler.kt` (parses
+UpdateEvents; calls the 6 `TextraDbBridge.write*`), `receive/ReceiveService.kt`
+(foreground service, `SessionStore(this).hasSession()`, NOTIF_ID 4201, channel
+`textrcs_receive`), `send/SendManager.kt` (`sendText(...)` off-thread),
+`ui/pairing/PairingActivity.kt`, `ui/TypingIndicator.kt`, `control/Hooks.kt`
+(inert; `shouldSkip` calls no-op), `gmproto/` (protobuf).
+REPLACE `bridge/TextraDbBridge.kt` — keep the 6 signatures, rewrite bodies to
+write into Fossify's store:
+  writeIncoming(senderPhone,body,timestampMs):Boolean
+  writeIncomingMms(context,senderPhone,text?,mediaBytes,mediaMime,timestampMs)
+  writeIncomingGroup(senderPhone,memberPhones:List,text,timestampMs)
+  writeIncomingGroupMms(context,senderPhone,toAddresses:List,text?,mediaBytes?,mediaMime?,timestampMs)
+  writeOutgoing(recipientPhones:List,body,timestampMs)
+  writeSystemMessage(context,memberPhones:List,text,timestampMs)
+Gotchas: group convo keyed by MEMBER SET only (no per-libgm thread); status
+notice (MessageStatusType>=200) written ONLY if convo already exists; incoming
+carries libgm participantID not phone → IncomingMessageHandler resolves+HOLDS;
+libgm timestamps are MICROSECONDS → /1000 to ms.
+
+### Fossify store/send (the app-specific side — VERIFIED by reading)
+- Incoming write model = `SmsReceiver.handleMessageSync`
+  (`receivers/SmsReceiver.kt`): `context.insertNewSMS(address,subject,body,date,
+  read,threadId,type,subscriptionId):Long` → `context.messagesDB.insertOrUpdate(
+  Message(...))` → `refreshMessages()` + `refreshConversations()` +
+  `context.showReceivedMessageNotification(...)`. threadId via
+  `context.getThreadId(address)`. All are extensions in
+  `org.fossify.messages.extensions`. Message model in `models/Message.kt`
+  (date is SECONDS: `(date/1000).toInt()`).
+- Send = `MessagingUtils(context).sendSmsMessage(text, addresses:Set, subId,
+  requireDeliveryReport, messageId?)` in `messaging/MessagingUtils.kt`
+  (inserts Sms provider row + `context.smsSender.sendMessage(...)`).
+- Receive FILTER (where spam-block plugs in) =
+  `helpers/ReceiverUtils.isMessageFilteredOut(context,body)` (blocked keywords)
+  + `context.isNumberBlocked(address)` + `baseConfig.blockUnknownNumbers`, all
+  called at top of `SmsReceiver.onReceive`.
+- Settings pattern: `activities/SettingsActivity.kt` `setupX()` methods +
+  `binding.apply { settingsXHolder... }`; each toggle reads/writes `config.x`.
+  Existing block UI: ManageBlockedKeywordsActivity, setupManageBlockedNumbers.
+- DAOs: `MessagesDao.insertOrUpdate(Message)` / `insertOrIgnore(Message):Long`;
+  `ConversationsDao.insertOrUpdate(Conversation):Long`.
+- App class = `.App` (manifest android:name=".App"). Permissions already
+  present: POST_NOTIFICATIONS, WAKE_LOCK, RECEIVE_BOOT_COMPLETED, INTERNET(check).
+  NEED to add: FOREGROUND_SERVICE(+_DATA_SYNC) for ReceiveService.
+
+## PRECONDITIONS surfaced to user (must document in onboarding)
+- Google Messages must be the phone's DEFAULT SMS app (companion/relay model,
+  like messages.google.com/web) or the relay is unreliable.
+- Two-tap login (tap Connect → Google sign-in → tap Connect AGAIN to start the
+  pairing handshake → match emoji on phone).
+- Background delivery needs the foreground ReceiveService + battery-optimization
+  exemption on aggressive OEMs.
+
+## RISKS / UNKNOWNS
+- Can Fossify build on-box? Needs `libs.fossify.commons` (jitpack) → network.
+  Verify at M1v; if commons fails to resolve, that's an env/network issue, not
+  our code.
+- JNA @aar vs Fossify's existing transitive coroutines version — watch for a
+  version clash in M1v log.
+- Real send/receive + pairing are DEVICE-verifiable only (no paired phone here)
+  → M6 hands the user an ordered on-device test script; do NOT claim e2e.

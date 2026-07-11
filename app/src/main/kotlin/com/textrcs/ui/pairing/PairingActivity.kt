@@ -173,39 +173,56 @@ class PairingActivity : Activity() {
         // We pass a full URL, NOT a bare domain like ".google.com".
         // [REMOTE_HOOK v0.58] webview_cookie_lookup_url — switch the cookie
         // jar lookup URL if Google rotates the domain.
-        val rawCookie = CookieManager.getInstance().getCookie(
-            Hooks.overrideString("webview_cookie_lookup_url", "https://messages.google.com"),
-        )
-        if (rawCookie == null) {
-            com.textrcs.diag.PairingTrace.log("COOKIE", "absent")
-            return
-        }
-        // Quick guard: don't re-trigger after we've already started SignInGaia.
         if (signInTriggered) return
-        // [REMOTE_HOOK v0.58] webview_required_cookie_name — usually SAPISID
-        // but we may need to switch (e.g. __Secure-3PAPISID-only sessions).
-        val required = Hooks.overrideString("webview_required_cookie_name", "SAPISID")
-        if (!rawCookie.contains(required)) {
-            com.textrcs.diag.PairingTrace.log(
-                "COOKIE", "no-sapisid",
-                "len=${rawCookie.length}",
-                "names=" + rawCookie.split("; ").mapNotNull {
-                    val eq = it.indexOf('=')
-                    if (eq > 0) it.substring(0, eq) else null
-                }.joinToString(",")
-            )
+        // Union the cookies visible for BOTH pairing domains. The auth cookie
+        // (SAPISID / __Secure-3PAPISID / __Secure-1PAPISID) lives on
+        // .google.com and is normally visible from messages.google.com, but
+        // some session/partition states only expose it via accounts.google.com,
+        // so we merge both to be safe.
+        val cm = CookieManager.getInstance()
+        val merged = StringBuilder()
+        for (d in listOf(
+            Hooks.overrideString("webview_cookie_lookup_url", "https://messages.google.com"),
+            "https://accounts.google.com",
+        )) {
+            val c = cm.getCookie(d)
+            if (!c.isNullOrEmpty()) {
+                if (merged.isNotEmpty()) merged.append("; ")
+                merged.append(c)
+            }
+        }
+        val rawCookie = merged.toString()
+        if (rawCookie.isEmpty()) {
+            com.textrcs.diag.PairingTrace.log("COOKIE", "absent", "url=${url?.take(120)}")
             return
         }
 
+        // Populate the jar first, THEN gate on the HTTP client's OWN accept
+        // logic (SAPISID or __Secure-3PAPISID or __Secure-1PAPISID). The old
+        // gate was `rawCookie.contains("SAPISID")`, which silently stalled on
+        // modern sessions that only expose __Secure-3PAPISID (that name does
+        // NOT contain the "SAPISID" substring), leaving the raw /web/config
+        // page showing forever — the exact bug seen on-device.
         httpClient.ingestCookieHeader(rawCookie)
-        com.textrcs.diag.PairingTrace.log(
-            "COOKIE", "sapisid-captured",
-            "rawLen=${rawCookie.length}",
-            "names=" + rawCookie.split("; ").mapNotNull {
-                val eq = it.indexOf('=')
-                if (eq > 0) it.substring(0, eq) else null
-            }.joinToString(",")
-        )
+        val names = rawCookie.split("; ").mapNotNull {
+            val eq = it.indexOf('=')
+            if (eq > 0) it.substring(0, eq) else null
+        }.joinToString(",")
+        if (httpClient.sapisid == null) {
+            com.textrcs.diag.PairingTrace.log("COOKIE", "no-apisid", "url=${url?.take(120)}", "names=$names")
+            // Observability: if we've already reached the config page (user IS
+            // logged in) but still can't find any *APISID cookie, upload the
+            // trace so this stops being a silent stall on the raw config dump.
+            if (url?.contains("/web/config") == true) uploadTraceOnError("cookie-no-apisid")
+            return
+        }
+        com.textrcs.diag.PairingTrace.log("COOKIE", "apisid-captured",
+            "which=" + when {
+                httpClient.cookies.containsKey("SAPISID") -> "SAPISID"
+                httpClient.cookies.containsKey("__Secure-3PAPISID") -> "__Secure-3PAPISID"
+                else -> "__Secure-1PAPISID"
+            },
+            "rawLen=${rawCookie.length}", "names=$names")
 
         signInTriggered = true
         runOnUiThread {

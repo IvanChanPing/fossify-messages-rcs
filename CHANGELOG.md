@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Rebuild Fossify Messages FOSS debug APK
 
+- Fix pairing stall by merging both Google cookie domains and accepting __Secure-3PAPISID / __Secure-1PAPISID auth cookies
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

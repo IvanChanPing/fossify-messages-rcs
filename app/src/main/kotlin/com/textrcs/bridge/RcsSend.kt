@@ -27,7 +27,10 @@ object RcsSend {
         if (hasAttachments || addresses.size != 1 || text.isBlank()) return false
         if (!SessionStore(context.applicationContext).hasSession()) return false
         return try {
+            val holdToken = com.textrcs.wake.ConnectionManager.newToken("send")
+            com.textrcs.wake.ConnectionManager.acquire(context.applicationContext, holdToken)
             SendManager.get(context.applicationContext).sendText(addresses.first(), text)
+            com.textrcs.wake.ConnectionManager.releaseAfter(holdToken, 7_000L)
             true
         } catch (e: Throwable) {
             false

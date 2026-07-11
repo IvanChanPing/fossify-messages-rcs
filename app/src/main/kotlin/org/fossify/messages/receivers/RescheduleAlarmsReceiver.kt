@@ -14,9 +14,6 @@ class RescheduleAlarmsReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         ensureBackgroundThread {
             context.rescheduleAllScheduledMessages()
-            if (com.textrcs.protocol.SessionStore(context).hasSession()) {
-                try { androidx.core.content.ContextCompat.startForegroundService(context, Intent(context, com.textrcs.receive.ReceiveService::class.java)) } catch (_: Exception) {}
-            }
             pendingResult.finish()
         }
     }

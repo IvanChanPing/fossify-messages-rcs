@@ -24,7 +24,10 @@ import com.textrcs.send.SendManager
  */
 object RcsSend {
     fun trySend(context: Context, addresses: Collection<String>, text: String, hasAttachments: Boolean): Boolean {
-        if (hasAttachments || addresses.size != 1 || text.isBlank()) {
+        // Media/attachment sends still fall through to Fossify's MMS path
+        // (RCS media-send needs the attachment bytes, wired at the call site —
+        // TODO). 1:1 AND group TEXT now route over RCS.
+        if (hasAttachments || addresses.isEmpty() || text.isBlank()) {
             com.textrcs.diag.ScreenTracer.note("RCSSEND trySend DECLINE→SMS hasAtt=$hasAttachments nAddr=${addresses.size} blank=${text.isBlank()}")
             return false
         }
@@ -35,8 +38,14 @@ object RcsSend {
         return try {
             val holdToken = com.textrcs.wake.ConnectionManager.newToken("send")
             com.textrcs.wake.ConnectionManager.acquire(context.applicationContext, holdToken)
-            com.textrcs.diag.ScreenTracer.note("RCSSEND trySend → SendManager.sendText to.tail=${addresses.first().takeLast(4)} len=${text.length} (NOTE: no local bubble written here)")
-            SendManager.get(context.applicationContext).sendText(addresses.first(), text)
+            val mgr = SendManager.get(context.applicationContext)
+            if (addresses.size == 1) {
+                com.textrcs.diag.ScreenTracer.note("RCSSEND trySend → SendManager.sendText to.tail=${addresses.first().takeLast(4)} len=${text.length} (NOTE: no local bubble written here)")
+                mgr.sendText(addresses.first(), text)
+            } else {
+                com.textrcs.diag.ScreenTracer.note("RCSSEND trySend → SendManager.sendTextGroup n=${addresses.size} len=${text.length}")
+                mgr.sendTextGroup(addresses.toList(), text)
+            }
             com.textrcs.diag.ScreenTracer.note("RCSSEND trySend enqueued-async; release hold in 7s")
             com.textrcs.wake.ConnectionManager.releaseAfter(holdToken, 7_000L)
             true

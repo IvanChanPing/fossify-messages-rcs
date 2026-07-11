@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Send group text messages over RCS with a proper sent bubble; add send_text_group/send_media/set_typing FFI plus app bindings for group send, media, reactions, and typing
 
+- Set empty number-reputation request-header name/value in the disabled online-lookup default config
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

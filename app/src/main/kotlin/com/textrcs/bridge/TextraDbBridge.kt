@@ -131,6 +131,23 @@ object TextraDbBridge {
         } catch (e: Throwable) { fail("writeOutgoingToThread", e) }
     }
 
+    /**
+     * Group variant of [writeOutgoingToThread]: persist an outgoing group RCS
+     * text into a SPECIFIC (already-open) group thread so it shows as a sent
+     * bubble. Same rationale as the 1:1 version — the RCS transmit writes no
+     * local row and the own-send echo is skipped — but keyed by the full
+     * member set so it lands in the group conversation.
+     */
+    fun writeOutgoingGroupToThread(threadId: Long, members: List<String>, body: String, timestampMs: Long): Boolean {
+        val ctx = AppRef.context ?: return false
+        if (body.isEmpty() || members.isEmpty()) return false
+        return try {
+            val id = ctx.store(members.first(), threadId, body, timestampMs, incoming = false, members = members, notify = false, refresh = false)
+            ScreenTracer.note("SEND writeOutgoingGroupToThread threadId=$threadId n=${members.size} id=$id refresh=skipped")
+            id > 0L
+        } catch (e: Throwable) { fail("writeOutgoingGroupToThread", e) }
+    }
+
     fun writeSystemMessage(context: Context, memberPhones: List<String>, text: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: context
         if (memberPhones.isEmpty() || text.isEmpty()) return false

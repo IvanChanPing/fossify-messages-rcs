@@ -320,4 +320,71 @@ object RustBridge {
         ScreenTracer.note("RUST downloadMedia OK bytes=${bytes.size}")
         return bytes
     }
+
+    private fun ensureClient(context: Context): RustClient {
+        if (!connected && !start(context)) {
+            throw IllegalStateException("RustBridge not connected (not paired?)")
+        }
+        return client ?: throw IllegalStateException("RustBridge has no client")
+    }
+
+    /**
+     * Group text send over RCS — GetOrCreateConversation(N numbers) +
+     * SendMessage in Rust. Blocking; the caller wraps it in a hold + runs it
+     * off the main thread (like [sendText]).
+     */
+    fun sendTextGroup(context: Context, recipientPhones: List<String>, body: String) {
+        val rc = ensureClient(context)
+        ScreenTracer.note("RUST sendTextGroup → n=${recipientPhones.size} body.len=${body.length}")
+        runBlocking { rc.sendTextGroup(recipientPhones, body) }
+        ScreenTracer.note("RUST sendTextGroup OK n=${recipientPhones.size}")
+    }
+
+    /**
+     * Media (image/video/…) send over RCS with an optional text caption.
+     * Uploads + sends in Rust. Blocking; MUST run off the main thread.
+     */
+    fun sendMedia(
+        context: Context,
+        recipientPhones: List<String>,
+        caption: String,
+        fileName: String,
+        mime: String,
+        data: ByteArray,
+    ) {
+        val rc = ensureClient(context)
+        ScreenTracer.note("RUST sendMedia → n=${recipientPhones.size} mime=$mime bytes=${data.size} caption.len=${caption.length}")
+        runBlocking { rc.sendMedia(recipientPhones, caption, fileName, mime, data) }
+        ScreenTracer.note("RUST sendMedia OK n=${recipientPhones.size} bytes=${data.size}")
+    }
+
+    /**
+     * Send an emoji reaction / tapback to a message. `action` is the raw
+     * `SendReactionRequest.Action` value the caller chose (add vs remove) —
+     * passed straight through so no add/remove mapping is assumed here.
+     * Fire-and-forget.
+     */
+    fun sendReaction(messageId: String, emoji: String, action: Int) {
+        val rc = client ?: return
+        scope.launch {
+            try {
+                rc.sendReaction(messageId, emoji, action)
+                ScreenTracer.note("RUST sendReaction OK msg.len=${messageId.length} emoji=$emoji action=$action")
+            } catch (e: Throwable) {
+                ScreenTracer.note("RUST sendReaction THREW ${e.javaClass.simpleName}: ${e.message}")
+            }
+        }
+    }
+
+    /** Send a "typing…" indicator for a known conversationID. Fire-and-forget. */
+    fun setTyping(conversationId: String) {
+        val rc = client ?: return
+        scope.launch {
+            try {
+                rc.setTyping(conversationId)
+            } catch (e: Throwable) {
+                Log.w(TAG, "setTyping failed: ${e.message}")
+            }
+        }
+    }
 }

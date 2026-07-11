@@ -283,3 +283,25 @@ STALE PARALLEL PATH (left as block+drop, note for later): `SmsReceiver.kt:50` st
 isUsDefault=false, so SmsReceiver never fires). Also the group/MMS writers
 (writeIncomingGroup/writeIncomingMms/writeIncomingGroupMms) don't run isSpam at all — spam
 archiving is 1:1-text only for now.
+
+## 2026-07-11 — Engine FFI expansion: group send / media send / reactions / typing
+VERIFIED this session:
+- Engine `.so` already exported `send_reaction` but the app's Kotlin binding was STALE (missing it).
+- Added 3 FFI methods to `messaging-engine-rust/src/ffi.rs` (host `cargo check` GREEN, NDK arm64 build GREEN):
+  `send_text_group(Vec<String>, body)`, `send_media(Vec<String>, caption, file_name, mime, Vec<u8>)`,
+  `set_typing(conversation_id)` + shared `get_or_create_conv` helper. Mirrors the verified `send_text`
+  pattern; media uses `upload_media()` → `MessageInfoData::MediaContent` (oneof mediaContent=3, verified
+  in conversations.proto:141). set_typing takes a known convId (no GetOrCreate per keystroke).
+- Rebuilt arm64 `.so` (md5 17eee761…) + regenerated uniffi Kotlin binding via `build.sh`'s uniffi-bindgen;
+  copied both into the app. Binding now exposes sendTextGroup/sendMedia/sendReaction/setTyping.
+- Kotlin wrappers added: `RustBridge.{sendTextGroup,sendMedia,sendReaction,setTyping}` +
+  `SendManager.{sendTextGroup,sendMedia}` (on sendExecutor) + `TextraDbBridge.writeOutgoingGroupToThread`.
+- GROUP TEXT SEND wired END-TO-END: `RcsSend.trySend` now routes addresses.size>1 (no attachments) →
+  sendTextGroup; `ThreadActivity` writes the group sent-bubble via writeOutgoingGroupToThread.
+REMAINING (engine-ready, UI/plumbing not yet wired):
+- MEDIA SEND: FFI + RustBridge/SendManager ready; needs ThreadActivity to read the selected attachment's
+  bytes+mime+filename and call SendManager.sendMedia (RcsSend still declines hasAttachments → falls to MMS).
+- REACTIONS: sendReaction FFI+wrapper ready; needs UI (long-press → emoji picker) + verify the
+  SendReactionRequest.Action enum value for add/remove (currently passed through as raw Int, unguessed).
+- TYPING: setTyping ready; needs a cached convId + keystroke hook + incoming TypingEvent → indicator UI.
+On-device: NOT yet tested (parked receive bug still blocks receive-side verification).

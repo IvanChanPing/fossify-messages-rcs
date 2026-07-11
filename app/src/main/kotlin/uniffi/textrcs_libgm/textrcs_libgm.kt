@@ -849,6 +849,16 @@ internal open class UniffiVTableCallbackInterfaceRustEventSink(
 
 
 
+
+
+
+
+
+
+
+
+
+
 // A JNA Library to expose the extern-C FFI definitions.
 // This is an implementation detail which will be called internally by the public API.
 
@@ -927,7 +937,15 @@ internal interface UniffiLib : Library {
     ): Long
     fun uniffi_textrcs_libgm_fn_method_rustclient_request_full_size_image(`ptr`: Pointer,`messageId`: RustBuffer.ByValue,`actionMessageId`: RustBuffer.ByValue,
     ): Long
+    fun uniffi_textrcs_libgm_fn_method_rustclient_send_media(`ptr`: Pointer,`recipientPhones`: RustBuffer.ByValue,`caption`: RustBuffer.ByValue,`fileName`: RustBuffer.ByValue,`mime`: RustBuffer.ByValue,`data`: RustBuffer.ByValue,
+    ): Long
+    fun uniffi_textrcs_libgm_fn_method_rustclient_send_reaction(`ptr`: Pointer,`messageId`: RustBuffer.ByValue,`emoji`: RustBuffer.ByValue,`action`: Int,
+    ): Long
     fun uniffi_textrcs_libgm_fn_method_rustclient_send_text(`ptr`: Pointer,`recipientPhone`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,
+    ): Long
+    fun uniffi_textrcs_libgm_fn_method_rustclient_send_text_group(`ptr`: Pointer,`recipientPhones`: RustBuffer.ByValue,`body`: RustBuffer.ByValue,
+    ): Long
+    fun uniffi_textrcs_libgm_fn_method_rustclient_set_typing(`ptr`: Pointer,`conversationId`: RustBuffer.ByValue,
     ): Long
     fun uniffi_textrcs_libgm_fn_clone_rusteventsink(`ptr`: Pointer,uniffi_out_err: UniffiRustCallStatus, 
     ): Pointer
@@ -967,6 +985,8 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
     fun uniffi_textrcs_libgm_fn_func_spam_classify(`text`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,
     ): Long
+    fun uniffi_textrcs_libgm_fn_func_spam_classify_offline(`text`: RustBuffer.ByValue,`sender`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     fun uniffi_textrcs_libgm_fn_func_spam_configure(`config`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     fun uniffi_textrcs_libgm_fn_func_spam_refresh_feeds(
@@ -1093,6 +1113,8 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_textrcs_libgm_checksum_func_spam_classify(
     ): Short
+    fun uniffi_textrcs_libgm_checksum_func_spam_classify_offline(
+    ): Short
     fun uniffi_textrcs_libgm_checksum_func_spam_configure(
     ): Short
     fun uniffi_textrcs_libgm_checksum_func_spam_refresh_feeds(
@@ -1135,7 +1157,15 @@ internal interface UniffiLib : Library {
     ): Short
     fun uniffi_textrcs_libgm_checksum_method_rustclient_request_full_size_image(
     ): Short
+    fun uniffi_textrcs_libgm_checksum_method_rustclient_send_media(
+    ): Short
+    fun uniffi_textrcs_libgm_checksum_method_rustclient_send_reaction(
+    ): Short
     fun uniffi_textrcs_libgm_checksum_method_rustclient_send_text(
+    ): Short
+    fun uniffi_textrcs_libgm_checksum_method_rustclient_send_text_group(
+    ): Short
+    fun uniffi_textrcs_libgm_checksum_method_rustclient_set_typing(
     ): Short
     fun uniffi_textrcs_libgm_checksum_method_rusteventsink_on_data_event(
     ): Short
@@ -1191,6 +1221,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_textrcs_libgm_checksum_func_spam_classify() != 38730.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_textrcs_libgm_checksum_func_spam_classify_offline() != 9654.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_textrcs_libgm_checksum_func_spam_configure() != 55606.toShort()) {
@@ -1256,7 +1289,19 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_request_full_size_image() != 1061.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_send_media() != 40884.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_send_reaction() != 37960.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_send_text() != 30300.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_send_text_group() != 42069.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_textrcs_libgm_checksum_method_rustclient_set_typing() != 63752.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_textrcs_libgm_checksum_method_rusteventsink_on_data_event() != 30388.toShort()) {
@@ -2744,6 +2789,27 @@ public interface RustClientInterface {
     suspend fun `requestFullSizeImage`(`messageId`: kotlin.String, `actionMessageId`: kotlin.String)
     
     /**
+     * Send a media attachment (image/video/…) with an optional text caption
+     * to one or more recipients. Encrypts + uploads the bytes (returning a
+     * `MediaContent`), then SendMessage with that media (plus the caption as
+     * a second MessageContent part when non-empty). Port of the send side of
+     * mautrix's media path (media.go UploadMedia → SendMessage).
+     */
+    suspend fun `sendMedia`(`recipientPhones`: List<kotlin.String>, `caption`: kotlin.String, `fileName`: kotlin.String, `mime`: kotlin.String, `data`: kotlin.ByteArray)
+    
+    /**
+     * Send an official Google-Messages reaction (tapback) to a message — the
+     * RCS-native equivalent of Textra's "tapback over SMS". Port of
+     * mautrix-gmessages client.SendReaction (methods.go:101). Called from
+     * Kotlin (RustBridge.sendReaction) when SendManager intercepts an outgoing
+     * Textra tapback on an RCS thread. `action` is the SendReactionRequest.Action
+     * enum value (1=ADD, 2=REMOVE, 3=SWITCH); `emoji` is the reaction glyph,
+     * whose EmojiType is derived via [unicode_to_emoji_type] (standard set ->
+     * typed; anything else -> CUSTOM with the raw unicode, like mautrix MakeReactionData).
+     */
+    suspend fun `sendReaction`(`messageId`: kotlin.String, `emoji`: kotlin.String, `action`: kotlin.Int)
+    
+    /**
      * Two-step outgoing send — the faithful port of mautrix
      * `GetOrCreateConversation` + `SendMessage` (methods.go:52 + 79,
      * connector/handlematrix.go:103-165).
@@ -2760,6 +2826,22 @@ public interface RustClientInterface {
      * long-poll is bound server-side and the response is pushed live.
      */
     suspend fun `sendText`(`recipientPhone`: kotlin.String, `body`: kotlin.String)
+    
+    /**
+     * Group text send — GetOrCreateConversation with N recipient numbers,
+     * then SendMessage. Mirrors [`send_text`] but for a multi-recipient
+     * (group) conversation, so Fossify's group thread routes over the relay
+     * instead of falling back to cellular group-MMS.
+     */
+    suspend fun `sendTextGroup`(`recipientPhones`: List<kotlin.String>, `body`: kotlin.String)
+    
+    /**
+     * Send a "typing…" indicator for a conversation (best-effort, no
+     * response). The caller passes a conversationID it already knows (from a
+     * prior send or a received event); we do NOT GetOrCreateConversation here
+     * so a keystroke stream can't spam that RPC. Port of methods.go:121.
+     */
+    suspend fun `setTyping`(`conversationId`: kotlin.String)
     
     companion object
 }
@@ -3086,6 +3168,67 @@ open class RustClient: Disposable, AutoCloseable, RustClientInterface {
 
     
     /**
+     * Send a media attachment (image/video/…) with an optional text caption
+     * to one or more recipients. Encrypts + uploads the bytes (returning a
+     * `MediaContent`), then SendMessage with that media (plus the caption as
+     * a second MessageContent part when non-empty). Port of the send side of
+     * mautrix's media path (media.go UploadMedia → SendMessage).
+     */
+    @Throws(LibgmException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `sendMedia`(`recipientPhones`: List<kotlin.String>, `caption`: kotlin.String, `fileName`: kotlin.String, `mime`: kotlin.String, `data`: kotlin.ByteArray) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_method_rustclient_send_media(
+                thisPtr,
+                FfiConverterSequenceString.lower(`recipientPhones`),FfiConverterString.lower(`caption`),FfiConverterString.lower(`fileName`),FfiConverterString.lower(`mime`),FfiConverterByteArray.lower(`data`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        LibgmException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Send an official Google-Messages reaction (tapback) to a message — the
+     * RCS-native equivalent of Textra's "tapback over SMS". Port of
+     * mautrix-gmessages client.SendReaction (methods.go:101). Called from
+     * Kotlin (RustBridge.sendReaction) when SendManager intercepts an outgoing
+     * Textra tapback on an RCS thread. `action` is the SendReactionRequest.Action
+     * enum value (1=ADD, 2=REMOVE, 3=SWITCH); `emoji` is the reaction glyph,
+     * whose EmojiType is derived via [unicode_to_emoji_type] (standard set ->
+     * typed; anything else -> CUSTOM with the raw unicode, like mautrix MakeReactionData).
+     */
+    @Throws(LibgmException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `sendReaction`(`messageId`: kotlin.String, `emoji`: kotlin.String, `action`: kotlin.Int) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_method_rustclient_send_reaction(
+                thisPtr,
+                FfiConverterString.lower(`messageId`),FfiConverterString.lower(`emoji`),FfiConverterInt.lower(`action`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        LibgmException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Two-step outgoing send — the faithful port of mautrix
      * `GetOrCreateConversation` + `SendMessage` (methods.go:52 + 79,
      * connector/handlematrix.go:103-165).
@@ -3109,6 +3252,62 @@ open class RustClient: Disposable, AutoCloseable, RustClientInterface {
             UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_method_rustclient_send_text(
                 thisPtr,
                 FfiConverterString.lower(`recipientPhone`),FfiConverterString.lower(`body`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        LibgmException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Group text send — GetOrCreateConversation with N recipient numbers,
+     * then SendMessage. Mirrors [`send_text`] but for a multi-recipient
+     * (group) conversation, so Fossify's group thread routes over the relay
+     * instead of falling back to cellular group-MMS.
+     */
+    @Throws(LibgmException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `sendTextGroup`(`recipientPhones`: List<kotlin.String>, `body`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_method_rustclient_send_text_group(
+                thisPtr,
+                FfiConverterSequenceString.lower(`recipientPhones`),FfiConverterString.lower(`body`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_free_void(future) },
+        // lift function
+        { Unit },
+        
+        // Error FFI converter
+        LibgmException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Send a "typing…" indicator for a conversation (best-effort, no
+     * response). The caller passes a conversationID it already knows (from a
+     * prior send or a received event); we do NOT GetOrCreateConversation here
+     * so a keystroke stream can't spam that RPC. Port of methods.go:121.
+     */
+    @Throws(LibgmException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `setTyping`(`conversationId`: kotlin.String) {
+        return uniffiRustCallAsync(
+        callWithPointer { thisPtr ->
+            UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_method_rustclient_set_typing(
+                thisPtr,
+                FfiConverterString.lower(`conversationId`),
             )
         },
         { future, callback, continuation -> UniffiLib.INSTANCE.ffi_textrcs_libgm_rust_future_poll_void(future, callback, continuation) },
@@ -4117,7 +4316,17 @@ data class SpamConfig (
      * Substring that, if present in the number-reputation response body, marks the
      * sender as spam. Required (with the template) for the number check to run.
      */
-    var `numberReputationFlagSubstring`: kotlin.String
+    var `numberReputationFlagSubstring`: kotlin.String, 
+    /**
+     * Optional request-header NAME for the number-reputation call (API-key header,
+     * e.g. `Authorization` / `X-API-Key`). Empty = no header. Path-B scaffolding
+     * for header-authenticated reputation APIs (e.g. official RoboKiller API).
+     */
+    var `numberReputationHeaderName`: kotlin.String, 
+    /**
+     * Value for [number_reputation_header_name] (the API key/token). Empty = none.
+     */
+    var `numberReputationHeaderValue`: kotlin.String
 ) {
     
     companion object
@@ -4136,6 +4345,8 @@ public object FfiConverterTypeSpamConfig: FfiConverterRustBuffer<SpamConfig> {
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
             FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
         )
     }
 
@@ -4146,7 +4357,9 @@ public object FfiConverterTypeSpamConfig: FfiConverterRustBuffer<SpamConfig> {
             FfiConverterSequenceTypeSpamFeedSource.allocationSize(value.`feeds`) +
             FfiConverterString.allocationSize(value.`safebrowsingApiKey`) +
             FfiConverterString.allocationSize(value.`numberReputationUrlTemplate`) +
-            FfiConverterString.allocationSize(value.`numberReputationFlagSubstring`)
+            FfiConverterString.allocationSize(value.`numberReputationFlagSubstring`) +
+            FfiConverterString.allocationSize(value.`numberReputationHeaderName`) +
+            FfiConverterString.allocationSize(value.`numberReputationHeaderValue`)
     )
 
     override fun write(value: SpamConfig, buf: ByteBuffer) {
@@ -4157,6 +4370,8 @@ public object FfiConverterTypeSpamConfig: FfiConverterRustBuffer<SpamConfig> {
             FfiConverterString.write(value.`safebrowsingApiKey`, buf)
             FfiConverterString.write(value.`numberReputationUrlTemplate`, buf)
             FfiConverterString.write(value.`numberReputationFlagSubstring`, buf)
+            FfiConverterString.write(value.`numberReputationHeaderName`, buf)
+            FfiConverterString.write(value.`numberReputationHeaderValue`, buf)
     }
 }
 
@@ -4930,6 +5145,25 @@ public object FfiConverterMapStringString: FfiConverterRustBuffer<Map<kotlin.Str
         UniffiNullRustCallStatusErrorHandler,
     )
     }
+
+        /**
+         * Synchronous OFFLINE-ONLY classification — L0 political heuristic + offline threat-feed match,
+         * with NO network (the online layer of [spam_classify] is skipped entirely).
+         *
+         * WHY IT EXISTS: the receive path's "Block" action must decide whether to withhold a message
+         * BEFORE it is written into the host SMS app, and it runs on the RCS receive thread — so the
+         * decision must be synchronous and must never wait on a network call. This mirrors steps 1–2 of
+         * [spam_classify] (the fast, no-I/O signals) and returns Clean if the engine is disabled or
+         * nothing matched offline. `checked_online` is always false here.
+         */ fun `spamClassifyOffline`(`text`: kotlin.String, `sender`: kotlin.String): SpamVerdict {
+            return FfiConverterTypeSpamVerdict.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.INSTANCE.uniffi_textrcs_libgm_fn_func_spam_classify_offline(
+        FfiConverterString.lower(`text`),FfiConverterString.lower(`sender`),_status)
+}
+    )
+    }
+    
 
         /**
          * Configure the engine and load any cached index from disk. Idempotent; call

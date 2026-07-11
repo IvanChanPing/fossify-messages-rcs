@@ -1,5 +1,9 @@
 # Changelog
 
+### 2026-07-11 23:05 — Engine: group send + media/reaction/typing FFI
+- Group text messages now send over RCS (multi-recipient GetOrCreateConversation + SendMessage) with a proper sent bubble, instead of falling back to cellular group MMS.
+- Engine gained send_text_group / send_media / set_typing FFI methods and the app binding now exposes group send, media send, emoji reactions, and typing indicators (media/reaction/typing UI wiring to follow).
+
 ### 2026-07-11 22:51 — Spam: incoming spam is archived, not dropped
 - Incoming RCS spam/scam is now STORED and its conversation moved to the Archive (the spam folder) with no notification, instead of being silently dropped. Sender is still block-listed + recorded in the SpamLog viewer (unchanged).
 
@@ -44,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Re-poll the cookie store after Google login so pairing sign-in auto-continues in a single pass instead of stalling on the config page
 
 - Incoming RCS spam is archived (not dropped) and reviewable; RCS/SMS threads merge by real thread id
+
+- Send group text messages over RCS with a proper sent bubble; add send_text_group/send_media/set_typing FFI plus app bindings for group send, media, reactions, and typing
 
 ## [Unreleased]
 

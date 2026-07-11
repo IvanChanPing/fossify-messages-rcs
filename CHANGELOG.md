@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Remove default-SMS app requirement so the app runs as an RCS companion alongside Google Messages
 
+- Make Room the single main conversation db: sync all Telephony SMS into Room on startup and on receive, merge any pre-existing synthetic RCS conversation into the real Telephony thread for the same number, and stop the same contact from ever showing as two separate conversations
+
 - Add WebView navigation and error diagnostics plus cookie-name logging to the pairing flow
 
 - Rebuild Fossify Messages FOSS debug APK
@@ -27,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Serialize pairing attempts to prevent long-poll collisions and add diagnostic tracing for dropped GaiaEvent and empty-correlation frames
 
 - Add send-path RCS diagnostics and switch TextraDbBridge to direct Room writes for non-default-SMS companion operation
+
+- Make Room the single main conversation db and merge synthetic RCS threads into their real Telephony thread so a contact never shows twice
 
 ## [Unreleased]
 

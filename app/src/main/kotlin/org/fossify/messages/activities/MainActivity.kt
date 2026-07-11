@@ -228,6 +228,7 @@ class MainActivity : SimpleActivity() {
     private fun askPermissions() {
         handlePermission(PERMISSION_READ_SMS) {
             if (it) {
+                com.textrcs.bridge.SmsRoomSync.syncAll(this)
                 handlePermission(PERMISSION_SEND_SMS) {
                     if (it) {
                         handlePermission(PERMISSION_READ_CONTACTS) {
@@ -303,6 +304,16 @@ class MainActivity : SimpleActivity() {
             val conversations = getConversations(privateContacts = privateContacts)
 
             conversations.forEach { clonedConversation ->
+                // Single-main-db merge: if a synthetic RCS conversation already
+                // exists in Room for this same phone number (created before any
+                // Telephony thread existed for the contact), fold its messages
+                // into this real Telephony thread instead of showing both.
+                val phones = clonedConversation.phoneNumber.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+                if (com.textrcs.bridge.RcsMergeHelper.mergeSyntheticIntoReal(this, phones, clonedConversation.threadId)) {
+                    val syntheticId = com.textrcs.bridge.RcsThread.threadId(phones)
+                    cachedConversations.removeAll { it.threadId == syntheticId }
+                }
+
                 val threadIds = cachedConversations.map { it.threadId }
                 if (!threadIds.contains(clonedConversation.threadId)) {
                     conversationsDB.insertOrUpdate(clonedConversation)
@@ -315,7 +326,7 @@ class MainActivity : SimpleActivity() {
 
                 val isTemporaryThread = cachedConversation.isScheduled
                 val isConversationDeleted = !conversations.map { it.threadId }.contains(threadId)
-                if (isConversationDeleted && !isTemporaryThread) {
+                if (isConversationDeleted && !isTemporaryThread && !com.textrcs.bridge.RcsThread.isRcsThread(threadId)) {
                     conversationsDB.deleteThreadId(threadId)
                 }
 

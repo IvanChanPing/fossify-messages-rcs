@@ -20,7 +20,11 @@ class App : FossifyApp() {
         com.textrcs.bridge.AppRef.init(this)
         com.textrcs.bridge.RcsSpam.init(this)
         com.textrcs.diag.RustLogStreamer.start()
+        com.textrcs.diag.DbCapabilityProbe.run(this)
         com.textrcs.wake.ConnectionManager.installForegroundTracking(this)
+        if (hasPermission(org.fossify.commons.helpers.PERMISSION_READ_SMS)) {
+            com.textrcs.bridge.SmsRoomSync.syncAll(this)
+        }
         if (hasPermission(PERMISSION_READ_CONTACTS)) {
             listOf(
                 ContactsContract.Contacts.CONTENT_URI,

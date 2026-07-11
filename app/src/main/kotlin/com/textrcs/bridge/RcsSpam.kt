@@ -7,6 +7,7 @@ import uniffi.textrcs_libgm.SpamConfig
 import uniffi.textrcs_libgm.SpamLevel
 import uniffi.textrcs_libgm.spamClassify
 import uniffi.textrcs_libgm.spamConfigure
+import org.fossify.commons.extensions.addBlockedNumber
 import java.io.File
 
 /**
@@ -55,7 +56,13 @@ object RcsSpam {
         return try {
             val v = runBlocking { spamClassify(text, sender) }
             val blocked = v.level == SpamLevel.SPAM || v.level == SpamLevel.SCAM
-            if (blocked) ScreenTracer.note("SPAM blocked level=${v.level} sender.tail=${sender.takeLast(4)} reasons=${v.reasons.take(2)}")
+            if (blocked) {
+                // Add to Fossify's NATIVE block list BEFORE the caller stores/notifies,
+                // and keep a recoverable copy in the spam log (viewable + unblockable).
+                try { context.applicationContext.addBlockedNumber(sender) } catch (_: Throwable) {}
+                com.textrcs.spam.SpamLog.add(context, sender, text, System.currentTimeMillis(), v.level.name, v.reasons.firstOrNull() ?: v.level.name)
+                ScreenTracer.note("SPAM blocked+listed level=${v.level} sender.tail=${sender.takeLast(4)} reasons=${v.reasons.take(2)}")
+            }
             blocked
         } catch (e: Throwable) {
             false

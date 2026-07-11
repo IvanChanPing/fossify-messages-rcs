@@ -49,10 +49,28 @@ file. Don't put `/*` in comments.
           `:app:compileFossDebugKotlin` BUILD SUCCESSFUL 2026-07-10. Caps 1–3 text
           paths implemented; media-MMS = caption+file (proper MMS store = M-MMS TODO);
           reactions deferred (cap 4, user chose later).
-- [ ] M3  Login/pairing page: PairingActivity + SessionStore; manifest;
-          "Connect Google Messages" row in SettingsActivity + settings XML.
-- [ ] M4  ReceiveService in manifest + start-if-paired at launch (App.onCreate);
-          wire send path (ThreadActivity send → RustBridge/SendManager when paired).
+- [x] M3  Login/pairing DONE (compiles): `res/layout/activity_textrcs_pairing.xml`
+          (ids textrcs_intro_panel/intro_status/connect_button/webview/emoji_panel/
+          emoji_view/result_panel/result_text), manifest perms
+          (INTERNET/FOREGROUND_SERVICE/_DATA_SYNC) + PairingActivity + ReceiveService
+          (foregroundServiceType=dataSync), App.onCreate → AppRef.init + startForeground
+          ReceiveService if SessionStore.hasSession(), Settings row
+          "Connect Google Messages" (settings_connect_google_messages_holder) →
+          launches PairingActivity. All `:app:compileFossDebugKotlin` green.
+- [x] M3.5 ReceiveService in manifest + App start-if-paired — DONE (in M3).
+- [x] M4  SEND wired (compiles): `com/textrcs/bridge/RcsSend.trySend(ctx,addresses,
+          text,hasAttachments)` → `SendManager.get(ctx).sendText(phone,text)` when
+          single-recipient + text-only + paired; else returns false. Hooked into
+          `ThreadActivity.sendNormalMessage` (line ~1595, wraps sendMessageCompat).
+          SendManager is a singleton CLASS (private ctor) → `SendManager.get(context)`.
+          1:1 text only; group-send + media-send fall through to SMS/MMS (RCS
+          group/media send = TODO).
+- [ ] M4.5 BootReceiver → startForegroundService(ReceiveService) on BOOT_COMPLETED
+          (no per-boot manual step). Fossify already has RECEIVE_BOOT_COMPLETED perm.
+- [ ] M5  Spam block: engine `spamClassifyOffline(text,sender)` in the receive
+          filter (SmsReceiver cellular + TextraDbBridge.writeIncoming RCS) + toggle.
+- [ ] M6  Full `assembleFossDebug` (validates manifest merge + resources, not caught
+          by compileKotlin) → APK to repo root + serve via Caddy + device test script.
 - [ ] M5  Spam block: call engine `spamClassifyOffline(text,sender)` inside
           Fossify receive filter (ReceiverUtils/SmsReceiver) + Settings toggle;
           auto-log-upload diag.

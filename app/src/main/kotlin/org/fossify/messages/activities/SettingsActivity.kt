@@ -106,6 +106,7 @@ class SettingsActivity : SimpleActivity() {
         setupLanguage()
         setupManageBlockedNumbers()
         setupManageBlockedKeywords()
+        setupConnectGoogleMessages()
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
@@ -227,6 +228,12 @@ class SettingsActivity : SimpleActivity() {
             } else {
                 FeatureLockedDialog(this@SettingsActivity) { }
             }
+        }
+    }
+
+    private fun setupConnectGoogleMessages() = binding.apply {
+        settingsConnectGoogleMessagesHolder.setOnClickListener {
+            startActivity(Intent(this@SettingsActivity, com.textrcs.ui.pairing.PairingActivity::class.java))
         }
     }
 

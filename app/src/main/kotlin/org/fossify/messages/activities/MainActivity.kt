@@ -215,28 +215,12 @@ class MainActivity : SimpleActivity() {
     }
 
     private fun loadMessages() {
-        if (isQPlus()) {
-            val roleManager = getSystemService(RoleManager::class.java)
-            if (roleManager!!.isRoleAvailable(RoleManager.ROLE_SMS)) {
-                if (roleManager.isRoleHeld(RoleManager.ROLE_SMS)) {
-                    askPermissions()
-                } else {
-                    val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_SMS)
-                    startActivityForResult(intent, MAKE_DEFAULT_APP_REQUEST)
-                }
-            } else {
-                toast(org.fossify.commons.R.string.unknown_error_occurred)
-                finish()
-            }
-        } else {
-            if (Telephony.Sms.getDefaultSmsPackage(this) == packageName) {
-                askPermissions()
-            } else {
-                val intent = Intent(Telephony.Sms.Intents.ACTION_CHANGE_DEFAULT)
-                intent.putExtra(Telephony.Sms.Intents.EXTRA_PACKAGE_NAME, packageName)
-                startActivityForResult(intent, MAKE_DEFAULT_APP_REQUEST)
-            }
-        }
+        // RCS-companion build: do NOT require or force being the default SMS app,
+        // and never auto-close if the user isn't default (Google Messages stays
+        // the default in the companion/relay model). Just request runtime perms
+        // and open. The user can still opt to make this the default SMS app via
+        // the system settings if they want the cellular SMS path too.
+        askPermissions()
     }
 
     // while SEND_SMS and READ_SMS permissions are mandatory, READ_CONTACTS is optional.

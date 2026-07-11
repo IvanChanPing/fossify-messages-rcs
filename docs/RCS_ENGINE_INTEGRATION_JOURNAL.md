@@ -35,6 +35,17 @@ RUST/RCV/SEND/SPAM/pairing traces to /imelog/fossify-rcs). Status: full app
 1:1), media-MMS proper Telephony-MMS-provider store (M-MMS, currently
 caption+file), reactions (cap 4, deferred).
 
+**2026-07-11 GATE REMOVED + STORAGE RISK:** MainActivity.loadMessages() no
+longer requires/forces default-SMS role (removed the ROLE_SMS request +
+finish()-on-decline auto-close; now just askPermissions()). **BUT** only the
+DEFAULT SMS app may WRITE `content://sms`. TextraDbBridge.storeText uses
+`insertNewSMS` (Telephony write) and returns 0 on failure → writeIncoming
+returns false → in companion mode (not default) RCS receive likely WON'T
+persist. DECISION NEEDED (companion vs default): if companion (GM default),
+switch storeText to ROOM-ONLY (messagesDB with a synthetic id + a real
+`getThreadId` that works read-only, or a self-managed thread map) so receive
+works without default. NEXT likely = Room-only storage fallback.
+
 VERIFIED GOTCHA (2026-07-10): Kotlin block comments NEST — a literal `/*` inside
 a KDoc (e.g. writing `control/*`) opens an unclosed nested comment and breaks the
 file. Don't put `/*` in comments.

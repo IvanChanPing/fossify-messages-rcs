@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Block spam senders natively and log caught messages to a viewable "Blocked spam messages" screen with per-sender unblock
 
+- Remove default-SMS app requirement so the app runs as an RCS companion alongside Google Messages
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

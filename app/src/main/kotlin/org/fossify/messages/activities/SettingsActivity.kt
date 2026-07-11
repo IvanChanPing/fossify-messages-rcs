@@ -108,6 +108,7 @@ class SettingsActivity : SimpleActivity() {
         setupManageBlockedKeywords()
         setupConnectGoogleMessages()
         setupMessageWakeup()
+        setupSpamLog()
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
@@ -229,6 +230,12 @@ class SettingsActivity : SimpleActivity() {
             } else {
                 FeatureLockedDialog(this@SettingsActivity) { }
             }
+        }
+    }
+
+    private fun setupSpamLog() = binding.apply {
+        settingsSpamLogHolder.setOnClickListener {
+            startActivity(Intent(this@SettingsActivity, com.textrcs.spam.SpamLogActivity::class.java))
         }
     }
 

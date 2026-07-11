@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Replace always-on RCS receive service with wake-on-notification (NotificationListenerService), a Settings notification-access grant, and wake-held sends
 
+- Block spam senders natively and log caught messages to a viewable "Blocked spam messages" screen with per-sender unblock
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

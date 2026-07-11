@@ -41,8 +41,12 @@ Just use the app normally; the log comes to the box.
    group.
 9. **Picture receive:** an incoming image shows a caption/marker (full-image
    rendering is a known follow-up — "M-MMS").
-10. **Spam:** an incoming message the classifier flags SPAM/SCAM is dropped
-    (not stored).
+10. **Spam:** an incoming message the classifier flags SPAM/SCAM is NOT dropped
+    silently — the sender is added to the native **block list** BEFORE any
+    notification, and the message is recorded. It does not appear in your
+    conversations and does not notify. View what was caught (and **Unblock** a
+    false positive) in **Settings → "Blocked spam messages"**; blocked *numbers*
+    are also in **Settings → Manage blocked numbers**.
 
 ## What's proven vs not
 - Proven here: the app builds (`assembleFossDebug`) and installs.

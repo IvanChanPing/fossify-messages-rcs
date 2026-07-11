@@ -540,5 +540,6 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <activity android:name="com.textrcs.spam.SpamLogActivity" android:exported="false" android:label="Blocked spam messages" />
     </application>
 </manifest>

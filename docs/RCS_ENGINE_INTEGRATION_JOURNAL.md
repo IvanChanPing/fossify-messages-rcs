@@ -85,8 +85,19 @@ file. Don't put `/*` in comments.
           BUILD SUCCESSFUL. On-device UNVERIFIED.
 - [ ] M8  (user sequence) Emoji REACTIONS (send+receive+new Fossify reaction UI),
           THEN a typing indicator — both "the same way" as textrcs. Not started.
-- [ ] M5  Spam block: engine `spamClassifyOffline(text,sender)` in the receive
-          filter (SmsReceiver cellular + TextraDbBridge.writeIncoming RCS) + toggle.
+- [x] M5  Spam block (DONE, 2026-07-11 revised to Textra-style): engine
+          `spamClassify(text,sender)` (suspend; binding has no *Offline) in the
+          receive filter — runs FIRST in both SmsReceiver (cellular) and
+          TextraDbBridge.writeIncoming (RCS wake path) BEFORE store/notify. On
+          SPAM/SCAM: `RcsSpam` calls `addBlockedNumber(sender)` (Fossify NATIVE
+          block list) + records the message to `com.textrcs.spam.SpamLog`
+          (prefs, capped 500) and returns true → NOT stored, NOT notified (no
+          drop-without-trace). Viewer `com.textrcs.spam.SpamLogActivity`
+          ("Blocked spam messages" Settings row) lists caught messages with a
+          per-sender Unblock (`deleteBlockedNumber` + remove from log) + Clear.
+          Blocked NUMBERS are also manageable in Fossify's existing
+          Manage-blocked-numbers screen. `SpamConfig(enabled,onlineEnabled=false,
+          cachePath,...)`.
 - [ ] M6  Full `assembleFossDebug` (validates manifest merge + resources, not caught
           by compileKotlin) → APK to repo root + serve via Caddy + device test script.
 - [ ] M5  Spam block: call engine `spamClassifyOffline(text,sender)` inside

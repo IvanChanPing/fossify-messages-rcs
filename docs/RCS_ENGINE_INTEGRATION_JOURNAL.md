@@ -305,3 +305,23 @@ REMAINING (engine-ready, UI/plumbing not yet wired):
   SendReactionRequest.Action enum value for add/remove (currently passed through as raw Int, unguessed).
 - TYPING: setTyping ready; needs a cached convId + keystroke hook + incoming TypingEvent → indicator UI.
 On-device: NOT yet tested (parked receive bug still blocks receive-side verification).
+
+## 2026-07-11 — RECEIVE BUG ROOT CAUSE FOUND + FIXED (by comparing to working textrcs)
+User pointed out: the standalone **textrcs** app RECEIVED fine — "compare the two."
+DECISIVE DIFF (both use the SAME Rust engine + SAME Gaia pairing — so not protocol):
+- textrcs (WORKED): `com.textrcs.receive.ReceiveService : Service()` — `startForeground()` +
+  `RustBridge.start()` ONCE, `START_STICKY`, stays connected forever. One connect → one
+  SetActiveSession → session stays bound → Google live-pushes → receive works.
+- fossify (BROKEN): `com.textrcs.wake.ConnectionManager` "Replaces the old always-on foreground
+  ReceiveService long-poll (which drained battery)" with ON-DEMAND connect/disconnect on each
+  GM-notification wake. SetActiveSession re-ran every reconnect against a constantly-torn-down
+  session → HTTP 404 "Requested entity was not found" (0/26 succeeded in logs) → Google never
+  bound the long-poll as live receiver → ZERO genuine incoming ever processed (all handleMessage
+  were ownSend echoes). fossify's ReceiveService.kt still existed byte-identical, just switched off.
+FIX (App.onCreate): when paired, start ReceiveService (foreground) + take a PERMANENT
+`ConnectionManager.acquire(this,"receive-always-on")` hold so its idle-disconnect never fires
+(never calls RustBridge.stop()). Restores the one-persistent-connection model. Tradeoff = the
+persistent notification + battery that motivated the on-demand refactor.
+STATUS: compiles (build in progress); RECEIVE-WORKS is DEVICE-UNVERIFIED (user closed the test
+window). Also note the 404 seen in the last logs is partly confounded — user had disabled stock
+Google Messages by then — but user confirms receive was already failing BEFORE that.

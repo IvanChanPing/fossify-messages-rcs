@@ -90,7 +90,17 @@ class SmsReceiver : BroadcastReceiver() {
         val photoUri = SimpleContactsHelper(context).getPhotoUriFromPhoneNumber(address)
         val bitmap = context.getNotificationBitmap(photoUri)
 
-        val newMessageId = context.insertNewSMS(
+        // Single-main-db merge: fold any pre-existing synthetic RCS conversation
+        // for this sender into the real Telephony thread BEFORE writing, so this
+        // message lands in the one conversation the contact already has.
+        com.textrcs.bridge.RcsMergeHelper.mergeSyntheticIntoReal(context, listOf(address), threadId)
+
+        // Fossify is not the default SMS app (Google Messages is, companion
+        // model) so this Telephony write silently no-ops and returns 0 — using
+        // that as the Room message id would collide every subsequent incoming
+        // SMS onto the same id=0 row. Fall back to a guaranteed-unique id so
+        // every message actually persists in Room, the single main db.
+        val telephonyMessageId = context.insertNewSMS(
             address = address,
             subject = subject,
             body = body,
@@ -100,6 +110,7 @@ class SmsReceiver : BroadcastReceiver() {
             type = type,
             subscriptionId = subscriptionId
         )
+        val newMessageId = if (telephonyMessageId > 0L) telephonyMessageId else com.textrcs.bridge.RcsThread.nextMessageId()
 
         context.getConversations(threadId).firstOrNull()?.let { conv ->
             runCatching { context.insertOrUpdateConversation(conv) }

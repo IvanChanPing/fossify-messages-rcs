@@ -1,5 +1,64 @@
 # Fossify Messages — Google Messages RCS engine integration (journal)
 
+## 2026-07-11 — Single-main-db fix for the "same contact shows as two conversations" bug
+**DECISION: Room is the main db** (Telephony/SMS syncs INTO it, then is hidden from the UI).
+Evidence: (1) journal's own 2026-07-11 GATE-REMOVED note already established the companion
+model — Google Messages holds default-SMS permanently, Fossify never will; (2) `insertNewSMS`
+(`extensions/Context.kt:860-865`) returns `newUri?.lastPathSegment?.toLong() ?: 0L` — the prior
+DBPROBE run showed `uri=content://sms/0,deleted=0`, i.e. Android handed back a fake id-0 URI and
+the row was never really there; (3) `SmsReceiver` was ALREADY using that 0 as the Room message
+`id` on every incoming SMS — since Room `insertOrUpdate` is `REPLACE`, every new SMS was silently
+OVERWRITING the same id-0 row. Fixed as part of this change. Read-only Telephony calls
+(`getThreadId`→`Threads.getOrCreateThreadId`, `getConversations`, `getMessages`'s Sms query) all
+keep working fine without default-SMS — only `content://sms` INSERTS are gated. Improved
+`DbCapabilityProbe.testSmsWrite` (`diag/DbCapabilityProbe.kt`) to insert then RE-QUERY
+`content://sms` by the exact body marker (the previous version only checked `delete()`'s return
+count, which can't distinguish "never inserted" from "inserted then immediately not found") —
+next device run's `DBPROBE` line will read `NO(insertUri=...,requeryFoundRows=0-write-did-not-persist)`
+if confirmed, or `YES(...)` if Fossify is ever made the default SMS app later.
+
+**Root cause of the duplicate-conversation bug** (already partially fixed 2026-07-10 by
+`TextraDbBridge.resolveThreadId` trying `getThreadId` first): when an RCS message for a contact
+arrived BEFORE any Telephony thread existed for them, it landed in a synthetic
+`RcsThread.threadId(members)` id. If a real Telephony thread for that same number appeared later
+(new SMS, or the contact already had SMS history under a different id), `MainActivity.
+getNewConversations` only ever compared by raw `threadId` equality (line ~306) — it had no way to
+recognize "this Telephony thread and that synthetic Room thread are the same human" — so both
+stayed as permanent separate conversations.
+
+**Fix (new files + 4 call sites):**
+- `com/textrcs/bridge/RcsMergeHelper.kt` — `mergeSyntheticIntoReal(context, phoneNumbers,
+  realThreadId)`: recomputes the synthetic id `RcsThread.threadId(phoneNumbers)` would have used,
+  and if a Room conversation exists there, moves all its messages to `realThreadId`
+  (`messagesDB.insertOrUpdate(m.copy(threadId=...))`, same pattern MainActivity already used for
+  scheduled-message thread migration) and deletes the synthetic conversation row.
+- `com/textrcs/bridge/SmsRoomSync.kt` — `syncAll(context)`: on startup, mirrors every
+  `content://sms` row (watermarked by highest `_ID` synced, in `SharedPreferences
+  "textrcs_sms_sync"`) into Room, then runs the merge helper for every touched thread's phone
+  number(s). Runs off a daemon thread; guarded by READ_SMS.
+- Hooked into: `App.onCreate` (if READ_SMS already granted), `MainActivity.askPermissions` (right
+  after READ_SMS is granted, for first run), `MainActivity.getNewConversations`'s reconcile loop
+  (merge before the "is this thread new" check — this is the "on startup" sync per the ordered
+  spec, since `loadMessages()`/`getNewConversations` run every time MainActivity opens), and
+  `SmsReceiver.handleMessageSync` (merge before writing each new incoming SMS — the "on each new
+  message" sync).
+- `getMessages` (`extensions/Context.kt:114`) was left AS-IS — it already merges Telephony rows +
+  Room rows per-thread, de-duped by id (verified working in the MERGE log line for thread 3304:
+  `telephonyRows=60 roomRows=51 roomAdded=1`), and once conversations are merged onto one threadId
+  by RcsMergeHelper, that per-thread view is automatically complete/correct.
+
+**Existing synthetic threads**: `SmsRoomSync.syncAll`'s startup sweep IS the migration path for
+them — it walks every real Telephony thread and merges any synthetic duplicate it finds for the
+same phone number(s), so old duplicates collapse the first time the fixed APK runs with READ_SMS
+granted (no separate one-off migration script needed).
+
+Build: `:app:assembleFossDebug` BUILD SUCCESSFUL. APK `fossify-messages-foss-debug.apk`
+(md5 `a45c73b77d326db9c3a5a30f06073a00`) served at
+https://204-168-163-118.sslip.io/trackers/static/fossify-messages-foss-debug.apk
+**On-device UNVERIFIED** — no device here to drive; user must install and reproduce, then I read
+`SYNC SmsRoomSync ...`, `MERGE synthetic=... → real=...`, and the improved `DBPROBE ...` lines from
+`curl -s https://204-168-163-118.sslip.io/imelog/`.
+
 ## CURRENT STATE / NEXT STEP
 **Goal:** Drop the TextRCS Rust engine (`textrcs_libgm`, a mautrix-gmessages
 Google-Messages-for-web RCS relay client) into **Fossify Messages** (genuine

@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add Google Messages RCS integration (pairing UI, receive service, send bridge) behind the existing engine with SMS/MMS fallback
 
+- Filter inbound messages through the RcsSpam engine and keep the receive service alive across reboots.
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

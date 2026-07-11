@@ -21,16 +21,19 @@ the clean SOURCE-CODE integration instead, per the TextRCS Integration Kit.
   - gradle deps added to `app/build.gradle.kts` (JNA 5.13.0@aar +
     kotlinx-coroutines core/android 1.7.3).
 
-**NEXT STEP:** M3+M4 wiring (user chose caps 1–3 first, reactions later). In
-`AndroidManifest.xml`: add INTERNET + FOREGROUND_SERVICE(+_DATA_SYNC) perms,
-register `PairingActivity` (no LAUNCHER) + `ReceiveService`
-(foregroundServiceType=dataSync). In `App.onCreate`: `AppRef.init(this)`, and
-`RustBridge.start()`/`ReceiveService` if `SessionStore.load()` has a session.
-Add a "Connect Google Messages" row in SettingsActivity → launches
-PairingActivity. Wire SEND: Fossify's send path (ThreadActivity →
-MessagingUtils.sendSmsMessage) should also call `SendManager.sendText` /
-`RustBridge.sendText` when paired (so text/group send goes RCS). Then M5 spam +
-media-MMS proper store. Build after each.
+**NEXT STEP (on-device, user):** caps 1–3 (1:1 text send/recv, group recv,
+picture-caption recv) + SPAM block + Google pairing are all BUILT; APK
+`fossify-messages-foss-debug.apk` served at
+https://204-168-163-118.sslip.io/trackers/static/fossify-messages-foss-debug.apk
+Run the ordered test in `docs/ONDEVICE_TEST.md`. COMPANION MODEL: Google
+Messages stays the phone's DEFAULT SMS app; Fossify pairs to it (Settings →
+Connect Google Messages, TWO taps). I read results MYSELF via imelog:
+`curl -s https://204-168-163-118.sslip.io/imelog/` (ScreenTracer POSTs
+RUST/RCV/SEND/SPAM/pairing traces to /imelog/fossify-rcs). Status: full app
+`assembleFossDebug` BUILD SUCCESSFUL; on-device pair/send/receive UNVERIFIED
+(no paired device here). REMAINING CODE: group-SEND over RCS (SendManager is
+1:1), media-MMS proper Telephony-MMS-provider store (M-MMS, currently
+caption+file), reactions (cap 4, deferred).
 
 VERIFIED GOTCHA (2026-07-10): Kotlin block comments NEST — a literal `/*` inside
 a KDoc (e.g. writing `control/*`) opens an unclosed nested comment and breaks the

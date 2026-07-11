@@ -47,6 +47,7 @@ class SmsReceiver : BroadcastReceiver() {
 
                 if (isMessageFilteredOut(appContext, body)) return@ensureBackgroundThread
                 if (appContext.isNumberBlocked(address)) return@ensureBackgroundThread
+                if (com.textrcs.bridge.RcsSpam.isSpam(appContext, body, address)) return@ensureBackgroundThread
                 if (appContext.baseConfig.blockUnknownNumbers) {
                     val privateCursor =
                         appContext.getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true)

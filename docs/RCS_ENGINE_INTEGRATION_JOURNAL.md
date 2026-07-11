@@ -272,3 +272,14 @@ VERIFIED (device imelog, this session), supersedes the earlier "isOld suppressio
   re-pair, (b) a stale session id, or (c) a competing active session (stock GM app) stealing it;
   read post_connect set-active-session flow in client.rs + the imelog around each 404.
 PARKED here per user; pivoting to single-pass sign-in.
+
+## 2026-07-11 — Incoming spam now archived (item #3)
+DONE: `TextraDbBridge.writeIncoming` — spam/scam no longer `return false` (drop); it now stores
+the message with `notify=false` then `updateConversationArchivedStatus(threadId, true)` → lands in
+Archive ("spam folder"), reviewable, no notification. Block-list + SpamLog still happen in
+`RcsSpam.isSpam`. NOT built yet (user: commit each item, batch builds).
+STALE PARALLEL PATH (left as block+drop, note for later): `SmsReceiver.kt:50` still
+`if (isSpam) return` — but that native-SMS path is INACTIVE (app is non-default SMS, DBPROBE
+isUsDefault=false, so SmsReceiver never fires). Also the group/MMS writers
+(writeIncomingGroup/writeIncomingMms/writeIncomingGroupMms) don't run isSpam at all — spam
+archiving is 1:1-text only for now.

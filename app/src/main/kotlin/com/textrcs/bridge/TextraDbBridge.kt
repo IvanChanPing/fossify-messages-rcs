@@ -11,9 +11,11 @@ import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.getNameFromAddress
 import org.fossify.messages.extensions.getNotificationBitmap
+import org.fossify.messages.extensions.getThreadId
 import org.fossify.messages.extensions.insertOrUpdateConversation
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.extensions.showReceivedMessageNotification
+import org.fossify.messages.extensions.updateConversationArchivedStatus
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
 import org.fossify.messages.models.Conversation
@@ -47,12 +49,45 @@ object TextraDbBridge {
     private const val DEFAULT_SUB_ID = -1
     private val mediaCounter = AtomicInteger(0)
 
+    /**
+     * Resolve the thread id for [members]: prefer the contact's REAL Telephony
+     * thread id so RCS messages merge into the SAME conversation as their SMS
+     * history (fixes the "same number shows as two conversations" split). Fall
+     * back to a synthetic [RcsThread] id only if Telephony can't resolve one
+     * (lookup throws, or a pure-RCS contact with no Telephony thread).
+     */
+    private fun Context.resolveThreadId(members: Collection<String>): Long = try {
+        val list = members.filter { it.isNotBlank() }
+        val tid = when {
+            list.isEmpty() -> 0L
+            list.size == 1 -> getThreadId(list.first())
+            else -> getThreadId(list.toSet())
+        }
+        val resolved = if (tid > 0L) tid else RcsThread.threadId(members)
+        ScreenTracer.note("THREADID resolve members=${list.size} telephony=$tid → used=$resolved isRcs=${resolved >= RcsThread.BASE}")
+        resolved
+    } catch (e: Throwable) {
+        ScreenTracer.note("THREADID resolve FAIL ${e.javaClass.simpleName} → synthetic")
+        RcsThread.threadId(members)
+    }
+
     fun writeIncoming(senderPhone: String, body: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: return false
-        if (RcsSpam.isSpam(ctx, body, senderPhone)) { ScreenTracer.note("RCV writeIncoming BLOCKED as spam sender.tail=${senderPhone.takeLast(4)}"); return false }
+        val spam = RcsSpam.isSpam(ctx, body, senderPhone)
         return try {
-            val id = ctx.store(senderPhone, RcsThread.threadId(listOf(senderPhone)), body, timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
-            ScreenTracer.note("RCV writeIncoming sender.tail=${senderPhone.takeLast(4)} id=$id len=${body.length}")
+            val threadId = ctx.resolveThreadId(listOf(senderPhone))
+            // Spam/scam is no longer silently dropped: the message is still
+            // stored, but its conversation is moved to the Archive (the "spam
+            // folder") and no notification is posted — so it stays reviewable
+            // instead of vanishing. (RcsSpam.isSpam already block-listed the
+            // sender and recorded it in the SpamLog viewer.)
+            val id = ctx.store(senderPhone, threadId, body, timestampMs, incoming = true, members = listOf(senderPhone), notify = !spam)
+            if (spam) {
+                try { ctx.updateConversationArchivedStatus(threadId, true) } catch (_: Throwable) {}
+                ScreenTracer.note("RCV writeIncoming SPAM archived sender.tail=${senderPhone.takeLast(4)} threadId=$threadId id=$id")
+            } else {
+                ScreenTracer.note("RCV writeIncoming sender.tail=${senderPhone.takeLast(4)} id=$id len=${body.length}")
+            }
             id > 0L
         } catch (e: Throwable) { fail("writeIncoming", e) }
     }
@@ -62,7 +97,7 @@ object TextraDbBridge {
         if (memberPhones.size < 2 || text.isEmpty()) return false
         return try {
             val ctx = AppRef.context!!
-            val id = ctx.store(senderPhone, RcsThread.threadId(memberPhones), text, timestampMs, incoming = true, members = memberPhones, notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(memberPhones), text, timestampMs, incoming = true, members = memberPhones, notify = true)
             ScreenTracer.note("RCV-GROUP writeIncomingGroup members=${memberPhones.size} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroup", e) }
@@ -72,7 +107,7 @@ object TextraDbBridge {
         val ctx = AppRef.context ?: return false
         if (recipientPhones.isEmpty()) return false
         return try {
-            val id = ctx.store(recipientPhones.first(), RcsThread.threadId(recipientPhones), body, timestampMs, incoming = false, members = recipientPhones, notify = false)
+            val id = ctx.store(recipientPhones.first(), ctx.resolveThreadId(recipientPhones), body, timestampMs, incoming = false, members = recipientPhones, notify = false)
             ScreenTracer.note("SEND writeOutgoing to.n=${recipientPhones.size} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeOutgoing", e) }
@@ -90,8 +125,8 @@ object TextraDbBridge {
         val ctx = AppRef.context ?: return false
         if (body.isEmpty()) return false
         return try {
-            val id = ctx.store(recipient, threadId, body, timestampMs, incoming = false, members = listOf(recipient), notify = false)
-            ScreenTracer.note("SEND writeOutgoingToThread threadId=$threadId to.tail=${recipient.takeLast(4)} id=$id")
+            val id = ctx.store(recipient, threadId, body, timestampMs, incoming = false, members = listOf(recipient), notify = false, refresh = false)
+            ScreenTracer.note("SEND writeOutgoingToThread threadId=$threadId to.tail=${recipient.takeLast(4)} id=$id refresh=skipped")
             id > 0L
         } catch (e: Throwable) { fail("writeOutgoingToThread", e) }
     }
@@ -100,7 +135,7 @@ object TextraDbBridge {
         val ctx = AppRef.context ?: context
         if (memberPhones.isEmpty() || text.isEmpty()) return false
         return try {
-            val threadId = RcsThread.threadId(memberPhones)
+            val threadId = ctx.resolveThreadId(memberPhones)
             if (ctx.messagesDB.getThreadMessages(threadId).isEmpty()) {
                 ScreenTracer.note("SYS writeSystemMessage dropped — no existing convo")
                 return false
@@ -114,7 +149,7 @@ object TextraDbBridge {
         val ctx = AppRef.context ?: context
         return try {
             val path = saveMedia(ctx, mediaBytes, mediaMime)
-            val id = ctx.store(senderPhone, RcsThread.threadId(listOf(senderPhone)), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(listOf(senderPhone)), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
             ScreenTracer.note("RCV-MMS writeIncomingMms sender.tail=${senderPhone.takeLast(4)} media=${mediaBytes.size}b path=${path != null} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingMms", e) }
@@ -125,7 +160,7 @@ object TextraDbBridge {
         return try {
             val members = (listOf(senderPhone) + toAddresses).distinct()
             if (mediaBytes != null && mediaMime != null) saveMedia(ctx, mediaBytes, mediaMime)
-            val id = ctx.store(senderPhone, RcsThread.threadId(members), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = members, notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(members), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = members, notify = true)
             ScreenTracer.note("RCV-GROUP-MMS writeIncomingGroupMms members=${members.size} media=${mediaBytes?.size ?: -1} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroupMms", e) }
@@ -135,6 +170,7 @@ object TextraDbBridge {
     private fun Context.store(
         address: String, threadId: Long, body: String, tsMs: Long,
         incoming: Boolean, members: List<String>, notify: Boolean,
+        refresh: Boolean = true,
     ): Long {
         val type = if (incoming) Sms.MESSAGE_TYPE_INBOX else Sms.MESSAGE_TYPE_SENT
         val id = RcsThread.nextMessageId()
@@ -165,7 +201,12 @@ object TextraDbBridge {
             phoneNumber = mem.joinToString(", "), unreadCount = unread,
         )
         runCatching { insertOrUpdateConversation(conv) }
-        refreshMessages(); refreshConversations()
+        // For an outgoing message written into an already-open thread, the
+        // ThreadActivity send flow updates the UI itself (getMessages +
+        // insertOrUpdateMessage). Posting the global refresh here too triggers a
+        // competing full reload that races the initial history-load, making the
+        // just-sent bubble + history flicker/disappear. Skip it in that case.
+        if (refresh) { refreshMessages(); refreshConversations() }
         if (notify && incoming) {
             val bmp = try { getNotificationBitmap(photoUri) } catch (_: Throwable) { null }
             showReceivedMessageNotification(id, address, senderName, body, threadId, bmp)

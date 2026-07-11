@@ -86,10 +86,26 @@ class PairingActivity : Activity() {
         }
 
         connectButton.setOnClickListener {
+            // Serialize attempts: tear down any prior attempt's long-poll before
+            // starting a new one. Concurrent ReceiveMessages long-polls on the same
+            // tachyon token make Google abort the older connection ("Software caused
+            // connection abort"), so the phone's SERVER_INIT lands on a dead/racing
+            // socket and beginPairing times out. One receiver at a time.
+            orchestrator?.stop()
+            orchestrator = null
+            signInTriggered = false
             com.textrcs.diag.PairingTrace.start()
             com.textrcs.diag.PairingTrace.log("UI", "connect-tapped")
             startGoogleLogin()
         }
+    }
+
+    override fun onDestroy() {
+        // Don't leak the pairing long-poll past this screen — a lingering receiver
+        // would collide with the next attempt's (see connect-tapped comment).
+        orchestrator?.stop()
+        orchestrator = null
+        super.onDestroy()
     }
 
     // ─────────────────────────────────────────────────────────────────────

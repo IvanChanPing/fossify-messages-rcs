@@ -235,6 +235,20 @@ class GaiaPairingOrchestrator(
     private fun startLongPoll() {
         val handler = object : LongPollReceiver.Handler {
             override fun onIncomingRpc(msg: IncomingRPCMessage, @Suppress("UNUSED_PARAMETER") isOld: Boolean) {
+                // GaiaEvent frames carry an RPCGaiaData (NOT an RPCMessageData),
+                // so parsing them as RPCMessageData yields an empty sessionID and
+                // the frame is silently dropped. Decode + log them so we can see
+                // exactly what the server emits during pairing (diagnostic for the
+                // missing DataEvent SERVER_INIT).
+                if (msg.bugleRoute == BugleRoute.GaiaEvent) {
+                    val md = msg.messageData.toByteArray()
+                    val info = try {
+                        "cmd=${com.textrcs.gmproto.authentication.RPCGaiaData.parseFrom(md).command}"
+                    } catch (e: Throwable) { "parse-fail=${e.javaClass.simpleName}" }
+                    com.textrcs.diag.PairingTrace.log("LP-GAIA", "gaia-event", info,
+                        "len=${md.size}", "hex=${com.textrcs.diag.PairingTrace.hexShort(md, 96)}")
+                    return
+                }
                 // Parse the inner RPCMessageData. We need both:
                 //   - sessionID  → correlate with our outgoing requestID
                 //   - action     → reject the placeholder/preflight frames
@@ -247,7 +261,13 @@ class GaiaPairingOrchestrator(
                     return
                 }
                 val correlationId = rpcData.sessionID
-                if (correlationId.isEmpty()) return
+                if (correlationId.isEmpty()) {
+                    com.textrcs.diag.PairingTrace.log("LP-FRAME", "empty-corr",
+                        "route=${msg.bugleRoute}", "action=${rpcData.action}",
+                        "len=${msg.messageData.size()}",
+                        "hex=${com.textrcs.diag.PairingTrace.hexShort(msg.messageData.toByteArray(), 64)}")
+                    return
+                }
 
                 // mautrix session_handler.go:113-121 — for the gaia-pairing
                 // actions, always deliver; for other actions, skip frames

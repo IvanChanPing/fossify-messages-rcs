@@ -53,6 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Set empty number-reputation request-header name/value in the disabled online-lookup default config
 
+- Restore always-on foreground ReceiveService with a permanent connection hold so incoming RCS messages are received again
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

@@ -57,6 +57,15 @@ class PairingActivity : Activity() {
 
     @Volatile private var signInTriggered: Boolean = false
 
+    /** Bounded re-poll of the cookie store for the *APISID auth cookie. The
+     *  cookie is written a few hundred ms AFTER onPageFinished fires on
+     *  /web/config, and onPageFinished won't fire again — so without this
+     *  re-poll the flow stalls on the config page until the user re-taps
+     *  Connect. Re-polling makes sign-in auto-continue in a single pass. */
+    @Volatile private var harvestRetries: Int = 0
+    private val harvestMaxRetries = 8
+    private val harvestRetryMs = 700L
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(resId("layout", "activity_textrcs_pairing"))
@@ -86,6 +95,15 @@ class PairingActivity : Activity() {
         }
 
         connectButton.setOnClickListener {
+            // Lock the button immediately so a second tap can't fire a second
+            // pairing attempt (which spun up a second SignInGaia token + long-poll
+            // and made pairing flaky). Re-enabled only if we bounce back to an
+            // error result. Also hide it + show progress so the tap is obviously
+            // registered.
+            if (!connectButton.isEnabled) return@setOnClickListener
+            connectButton.isEnabled = false
+            introStatus.visibility = View.VISIBLE
+            introStatus.text = "Connecting to Google…"
             // Serialize attempts: tear down any prior attempt's long-poll before
             // starting a new one. Concurrent ReceiveMessages long-polls on the same
             // tachyon token make Google abort the older connection ("Software caused
@@ -94,9 +112,21 @@ class PairingActivity : Activity() {
             orchestrator?.stop()
             orchestrator = null
             signInTriggered = false
+            harvestRetries = 0
             com.textrcs.diag.PairingTrace.start()
             com.textrcs.diag.PairingTrace.log("UI", "connect-tapped")
-            startGoogleLogin()
+            // Tap feedback: quick scale-down + fade (tween easing, NO bounce
+            // physics), then remove the button + hand off to the Google WebView so
+            // the tap is obviously registered and the flow continues on its own.
+            connectButton.animate()
+                .scaleX(0.9f).scaleY(0.9f).alpha(0f)
+                .setDuration(160)
+                .setInterpolator(android.view.animation.AccelerateInterpolator())
+                .withEndAction {
+                    connectButton.visibility = View.GONE
+                    startGoogleLogin()
+                }
+                .start()
         }
     }
 
@@ -226,10 +256,26 @@ class PairingActivity : Activity() {
         }.joinToString(",")
         if (httpClient.sapisid == null) {
             com.textrcs.diag.PairingTrace.log("COOKIE", "no-apisid", "url=${url?.take(120)}", "names=$names")
-            // Observability: if we've already reached the config page (user IS
-            // logged in) but still can't find any *APISID cookie, upload the
-            // trace so this stops being a silent stall on the raw config dump.
-            if (url?.contains("/web/config") == true) uploadTraceOnError("cookie-no-apisid")
+            // The user IS logged in (we're on /web/config) but the *APISID auth
+            // cookie has not been written to the CookieManager store yet — it
+            // lands a few hundred ms after onPageFinished, which won't fire
+            // again. Re-poll the cookie store a few times so sign-in
+            // auto-continues in a single pass instead of stalling on the raw
+            // config page until the user re-taps Connect.
+            if (url?.contains("/web/config") == true && !signInTriggered) {
+                if (harvestRetries < harvestMaxRetries) {
+                    harvestRetries++
+                    com.textrcs.diag.PairingTrace.log("COOKIE", "retry", "attempt=$harvestRetries")
+                    mainHandler.postDelayed(
+                        { if (!signInTriggered) tryHarvestSapisid(url) },
+                        harvestRetryMs,
+                    )
+                } else {
+                    // Exhausted the re-poll window — surface the trace so this
+                    // stops being a silent stall on the raw config dump.
+                    uploadTraceOnError("cookie-no-apisid")
+                }
+            }
             return
         }
         com.textrcs.diag.PairingTrace.log("COOKIE", "apisid-captured",
@@ -365,6 +411,14 @@ class PairingActivity : Activity() {
     // ─────────────────────────────────────────────────────────────────────
 
     private fun showResult(text: String) {
+        // Re-arm the connect button so a failed attempt can be retried cleanly
+        // (it's hidden under the result panel now, but visible/enabled again if
+        // the user navigates back to the intro).
+        connectButton.isEnabled = true
+        connectButton.visibility = View.VISIBLE
+        connectButton.scaleX = 1f
+        connectButton.scaleY = 1f
+        connectButton.alpha = 1f
         introPanel.visibility = View.GONE
         webView.visibility = View.GONE
         emojiPanel.visibility = View.GONE

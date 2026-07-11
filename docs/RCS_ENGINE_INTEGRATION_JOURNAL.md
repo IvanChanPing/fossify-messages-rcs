@@ -251,3 +251,24 @@ libgm timestamps are MICROSECONDS → /1000 to ms.
   version clash in M1v log.
 - Real send/receive + pairing are DEVICE-verifiable only (no paired phone here)
   → M6 hands the user an ordered on-device test script; do NOT claim e2e.
+
+---
+## 2026-07-11 — RECEIVE bug PARKED by user ("come back when I have time, move on")
+VERIFIED (device imelog, this session), supersedes the earlier "isOld suppression is the bug" hypothesis:
+- Receive model CONFIRMED: on-demand wake. `GmNotificationListener` (NotificationListenerService)
+  sees a stock Google-Messages notification → `ConnectionManager.triggerWake` → long-poll connects,
+  receives, acks, disconnects. No FCM/push, no always-on service.
+- `is_old` CONFIRMED from engine source (client.rs:623-673): set true ONLY for the first
+  `skip_count` replayed data events, where `skip_count = ack.count` from the long-poll STARTUP ACK
+  frame (readLongPoll, longpoll.go:487-493). Genuinely-new events arrive is_old=false → NOT suppressed.
+- REAL failure seen in imelog: wake connects, then
+    `RUST onDataEvent — GAIA LOGGED OUT (re-pair required)` (dec.len=0 frame), and
+    `RUSTLOG E textrcs_libgm::client: post_connect: failed to set active session:
+     HTTP 404 from Google Messages: Requested entity was not found.`
+  i.e. the paired session is being INVALIDATED server-side (404 on set-active-session), so the
+  long-poll never becomes a valid receiving session → no message → no notification. This — NOT the
+  isOld suppression — is the receive/notification root cause to chase when we resume.
+- NEXT (when resumed): confirm whether the 404 set-active-session is (a) session expiry needing
+  re-pair, (b) a stale session id, or (c) a competing active session (stock GM app) stealing it;
+  read post_connect set-active-session flow in client.rs + the imelog around each 404.
+PARKED here per user; pivoting to single-pass sign-in.

@@ -42,6 +42,11 @@ object RcsSpam {
                     safebrowsingApiKey = "",
                     numberReputationUrlTemplate = "",
                     numberReputationFlagSubstring = "",
+                    // Online number-reputation lookup stays disabled here
+                    // (onlineEnabled=false, empty URL template), so the new
+                    // request-header name/value the engine added are empty.
+                    numberReputationHeaderName = "",
+                    numberReputationHeaderValue = "",
                 )
             )
             configured = true

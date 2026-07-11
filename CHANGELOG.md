@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Filter inbound messages through the RcsSpam engine and keep the receive service alive across reboots.
 
+- Replace always-on RCS receive service with wake-on-notification (NotificationListenerService), a Settings notification-access grant, and wake-held sends
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

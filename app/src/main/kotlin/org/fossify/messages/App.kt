@@ -19,9 +19,7 @@ class App : FossifyApp() {
         super.onCreate()
         com.textrcs.bridge.AppRef.init(this)
         com.textrcs.bridge.RcsSpam.init(this)
-        if (com.textrcs.protocol.SessionStore(this).hasSession()) {
-            try { startForegroundService(android.content.Intent(this, com.textrcs.receive.ReceiveService::class.java)) } catch (_: Exception) {}
-        }
+        com.textrcs.wake.ConnectionManager.installForegroundTracking(this)
         if (hasPermission(PERMISSION_READ_CONTACTS)) {
             listOf(
                 ContactsContract.Contacts.CONTENT_URI,

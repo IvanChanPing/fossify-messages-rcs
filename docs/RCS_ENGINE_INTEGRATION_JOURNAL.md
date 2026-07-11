@@ -68,8 +68,23 @@ file. Don't put `/*` in comments.
           SendManager is a singleton CLASS (private ctor) → `SendManager.get(context)`.
           1:1 text only; group-send + media-send fall through to SMS/MMS (RCS
           group/media send = TODO).
-- [ ] M4.5 BootReceiver → startForegroundService(ReceiveService) on BOOT_COMPLETED
-          (no per-boot manual step). Fossify already has RECEIVE_BOOT_COMPLETED perm.
+- [x] M7  WAKE-ON-NOTIFICATION (2026-07-11) — SUPERSEDES the always-on
+          ReceiveService/M4.5. Ported textrcs `wake/ConnectionManager.kt` +
+          `wake/GmNotificationListener.kt` (NotificationListenerService). No
+          service/polling: OS wakes the listener on a `com.google.android.apps.messaging`
+          notification → `triggerWake` → one-shot connect (PARTIAL_WAKE_LOCK) →
+          receive → quiet(3.5s)+ack(7s) → disconnect (zero idle battery). Refcount
+          holds: wake/send/fg/mms. Added `RustBridge.hasSession()` +
+          `Sink.onDataEvent`→`ConnectionManager.onActivity`. App.onCreate →
+          `installForegroundTracking` (replaced the ReceiveService start; boot start
+          removed from RescheduleAlarmsReceiver — listener auto-rebinds on boot).
+          Manifest: GmNotificationListener (BIND_NOTIFICATION_LISTENER_SERVICE) +
+          REQUEST_IGNORE_BATTERY_OPTIMIZATIONS. Settings row "Enable background
+          message wake-up" → Notification-access grant (one-time). RcsSend wraps
+          sends in a wake hold. ReceiveService class kept but UNUSED. assembleFossDebug
+          BUILD SUCCESSFUL. On-device UNVERIFIED.
+- [ ] M8  (user sequence) Emoji REACTIONS (send+receive+new Fossify reaction UI),
+          THEN a typing indicator — both "the same way" as textrcs. Not started.
 - [ ] M5  Spam block: engine `spamClassifyOffline(text,sender)` in the receive
           filter (SmsReceiver cellular + TextraDbBridge.writeIncoming RCS) + toggle.
 - [ ] M6  Full `assembleFossDebug` (validates manifest merge + resources, not caught

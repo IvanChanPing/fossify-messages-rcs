@@ -25,6 +25,14 @@ Just use the app normally; the log comes to the box.
    pairing handshake (easy to miss). A confirmation **emoji** appears.
 5. On the phone's **Google Messages** app, tap the **matching emoji** to finish
    pairing.
+5b. **Enable background wake-up (grant ONCE):** Fossify → Settings → **"Enable
+   background message wake-up"** → grant Fossify **Notification access** in the
+   system screen that opens → back. Keep **Google Messages notifications ON**
+   (silent is fine). This is what lets Fossify receive in the background with
+   NO always-running service / polling: the OS wakes it only when Google
+   Messages posts a notification, it pulls the message, then disconnects (zero
+   idle battery). The grant persists across reboots (auto-rebinds on boot). For
+   reliable delivery, also allow Fossify unrestricted battery usage.
 6. **Send (1:1 text):** open/compose a conversation to one number, type a
    message, send. Expect it to appear as sent (routed via RCS relay).
 7. **Receive (1:1 text):** from another phone, text this phone. Expect it to

@@ -107,6 +107,7 @@ class SettingsActivity : SimpleActivity() {
         setupManageBlockedNumbers()
         setupManageBlockedKeywords()
         setupConnectGoogleMessages()
+        setupMessageWakeup()
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
@@ -228,6 +229,12 @@ class SettingsActivity : SimpleActivity() {
             } else {
                 FeatureLockedDialog(this@SettingsActivity) { }
             }
+        }
+    }
+
+    private fun setupMessageWakeup() = binding.apply {
+        settingsMessageWakeupHolder.setOnClickListener {
+            startActivity(com.textrcs.wake.GmNotificationListener.settingsIntent())
         }
     }
 

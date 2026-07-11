@@ -8,57 +8,38 @@ import org.fossify.commons.extensions.getMyContactsCursor
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.models.PhoneNumber
 import org.fossify.commons.models.SimpleContact
-import org.fossify.messages.extensions.getConversations
+import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.getNameFromAddress
 import org.fossify.messages.extensions.getNotificationBitmap
-import org.fossify.messages.extensions.getThreadId
-import org.fossify.messages.extensions.insertNewSMS
 import org.fossify.messages.extensions.insertOrUpdateConversation
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.extensions.showReceivedMessageNotification
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.helpers.refreshMessages
+import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Message
 import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * TextraDbBridge — the Fossify Messages STORE ADAPTER for the Google Messages
- * RCS engine.
+ * TextraDbBridge — the Fossify STORE ADAPTER for the Google Messages RCS engine.
  *
- * WHAT IT IS: the app-specific "write into my message store" layer of the
- * TextRCS integration. `IncomingMessageHandler` (which parses the relay's
- * `UpdateEvents` frames) and `SendManager` call these six `write*` methods; the
- * object name and the six signatures are kept EXACTLY as the reusable glue
- * expects, so `IncomingMessageHandler`/`SendManager` compile unchanged. In the
- * original TextRCS this class reflected into Textra's private DB; here every
- * method writes into Fossify's own store instead.
+ * Writes received/sent RCS messages DIRECTLY into Fossify's ROOM db
+ * (`messagesDB` + `conversationsDB`), NOT the Telephony SMS provider — so it
+ * works even when this app is NOT the default SMS app (companion model; Google
+ * Messages stays default). Thread/message ids come from [RcsThread] (a high id
+ * range flagged as RCS). Two Fossify read-paths are taught to honour these Room
+ * rows: `getMessages` merges Room messages into the thread view, and
+ * `getNewConversations` skips deleting RCS threads during the Telephony
+ * reconcile.
  *
- * HOW IT WRITES (verified against Fossify's own SmsReceiver flow):
- *   - `insertNewSMS(address, subject, body, dateMs, read, threadId, type, subId)`
- *     inserts into the Telephony SMS provider (content://sms) and returns the
- *     new _id. This is telephony-backed, so it SURVIVES Fossify's telephony
- *     sync (a plain Room-only insert would be wiped).
- *   - then a `Message` row (Room, `messagesDB.insertOrUpdate`) so it shows in
- *     the UI immediately; `Message.date` is SECONDS (relay ts is ms → /1000).
- *   - `getConversations(threadId)` + `insertOrUpdateConversation`, then
- *     `refreshMessages()`/`refreshConversations()`, and for incoming a
- *     `showReceivedMessageNotification(...)`.
+ * `IncomingMessageHandler` (RCS receive) + `SendManager`/writeOutgoing call the
+ * six `write*` methods; the names/signatures match the reusable glue. Spam runs
+ * FIRST in writeIncoming (block-list + log, no store/notify).
  *
- * GROUPS: a group conversation is keyed by its MEMBER SET via
- * `getThreadId(members.toSet())` — one thread per unique set (never a
- * per-libgm-conversation thread; that would duplicate).
- *
- * MEDIA MMS (writeIncomingMms / writeIncomingGroupMms): correct binary-MMS
- * injection into Fossify requires writing the Telephony MMS provider
- * (content://mms + /part) the way the platform does — Fossify populates MMS by
- * reading that provider back (getLatestMMS), NOT by a direct Room insert. That
- * provider write is the tracked follow-up "M-MMS" (see the integration
- * journal). Until then these two methods deliver the message's CAPTION text
- * (telephony-backed, sync-safe, no text lost) and PERSIST the media bytes to
- * `filesDir/rcs_mms/` so nothing is discarded, and return true.
- *
- * STATUS: compile-target for M2; on-device receive/notify NOT yet exercised.
+ * MEDIA MMS: media bytes are persisted to `filesDir/rcs_mms/`; the caption text
+ * is stored now. Rich in-thread image rendering is the tracked "M-MMS" follow-up.
+ * STATUS: compile-target; on-device UNVERIFIED.
  */
 object TextraDbBridge {
 
@@ -66,185 +47,152 @@ object TextraDbBridge {
     private const val DEFAULT_SUB_ID = -1
     private val mediaCounter = AtomicInteger(0)
 
-    // ── public API (called by IncomingMessageHandler / SendManager) ─────────
-
-    /** 1:1 inbound text. */
     fun writeIncoming(senderPhone: String, body: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: return false
         if (RcsSpam.isSpam(ctx, body, senderPhone)) { ScreenTracer.note("RCV writeIncoming BLOCKED as spam sender.tail=${senderPhone.takeLast(4)}"); return false }
         return try {
-            val threadId = ctx.getThreadId(senderPhone)
-            val id = ctx.storeText(senderPhone, threadId, body, timestampMs, incoming = true, participants = listOf(senderPhone), notify = true)
+            val id = ctx.store(senderPhone, RcsThread.threadId(listOf(senderPhone)), body, timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
             ScreenTracer.note("RCV writeIncoming sender.tail=${senderPhone.takeLast(4)} id=$id len=${body.length}")
             id > 0L
         } catch (e: Throwable) { fail("writeIncoming", e) }
     }
 
-    /** Inbound GROUP text — threaded by the member set. */
     fun writeIncomingGroup(senderPhone: String, memberPhones: List<String>, text: String, timestampMs: Long): Boolean {
-        val ctx = AppRef.context ?: return false
+        AppRef.context ?: return false
         if (memberPhones.size < 2 || text.isEmpty()) return false
         return try {
-            val threadId = ctx.getThreadId(memberPhones.toSet())
-            val id = ctx.storeText(senderPhone, threadId, text, timestampMs, incoming = true, participants = memberPhones, notify = true)
+            val ctx = AppRef.context!!
+            val id = ctx.store(senderPhone, RcsThread.threadId(memberPhones), text, timestampMs, incoming = true, members = memberPhones, notify = true)
             ScreenTracer.note("RCV-GROUP writeIncomingGroup members=${memberPhones.size} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroup", e) }
     }
 
-    /** Outbound text we already sent through the relay — shown as a SENT bubble. */
     fun writeOutgoing(recipientPhones: List<String>, body: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: return false
         if (recipientPhones.isEmpty()) return false
         return try {
-            val threadId = if (recipientPhones.size == 1) ctx.getThreadId(recipientPhones[0]) else ctx.getThreadId(recipientPhones.toSet())
-            val id = ctx.storeText(recipientPhones.first(), threadId, body, timestampMs, incoming = false, participants = recipientPhones, notify = false)
+            val id = ctx.store(recipientPhones.first(), RcsThread.threadId(recipientPhones), body, timestampMs, incoming = false, members = recipientPhones, notify = false)
             ScreenTracer.note("SEND writeOutgoing to.n=${recipientPhones.size} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeOutgoing", e) }
     }
 
     /**
-     * A relay status notice (group created / "now end-to-end encrypted" / a
-     * participant joined). Written ONLY if the conversation already has
-     * messages — never create a thread just to hold a notice.
+     * Persist an outgoing RCS message into a SPECIFIC (already-open) thread so it
+     * shows as a sent bubble in the conversation the user sent from. The RCS
+     * transmit path (RcsSend/SendManager) never writes a local row and Google's
+     * own-send echo is skipped (it carries our tmpID), so without this the sent
+     * message never appears. Uses the caller's threadId (not the synthetic one)
+     * so ThreadActivity's getMessages(threadId) refresh picks it up.
      */
+    fun writeOutgoingToThread(threadId: Long, recipient: String, body: String, timestampMs: Long): Boolean {
+        val ctx = AppRef.context ?: return false
+        if (body.isEmpty()) return false
+        return try {
+            val id = ctx.store(recipient, threadId, body, timestampMs, incoming = false, members = listOf(recipient), notify = false)
+            ScreenTracer.note("SEND writeOutgoingToThread threadId=$threadId to.tail=${recipient.takeLast(4)} id=$id")
+            id > 0L
+        } catch (e: Throwable) { fail("writeOutgoingToThread", e) }
+    }
+
     fun writeSystemMessage(context: Context, memberPhones: List<String>, text: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: context
         if (memberPhones.isEmpty() || text.isEmpty()) return false
         return try {
-            val threadId = if (memberPhones.size == 1) ctx.getThreadId(memberPhones[0]) else ctx.getThreadId(memberPhones.toSet())
+            val threadId = RcsThread.threadId(memberPhones)
             if (ctx.messagesDB.getThreadMessages(threadId).isEmpty()) {
                 ScreenTracer.note("SYS writeSystemMessage dropped — no existing convo")
                 return false
             }
-            val id = ctx.storeText(memberPhones.first(), threadId, text, timestampMs, incoming = true, participants = memberPhones, notify = false)
+            val id = ctx.store(memberPhones.first(), threadId, text, timestampMs, incoming = true, members = memberPhones, notify = false)
             id > 0L
         } catch (e: Throwable) { fail("writeSystemMessage", e) }
     }
 
-    /** Inbound 1:1 MMS (media + optional caption). See MEDIA MMS note in the header. */
     fun writeIncomingMms(context: Context, senderPhone: String, text: String?, mediaBytes: ByteArray, mediaMime: String, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: context
         return try {
             val path = saveMedia(ctx, mediaBytes, mediaMime)
-            val threadId = ctx.getThreadId(senderPhone)
-            val body = captionWithMediaMarker(text, mediaMime)
-            val id = ctx.storeText(senderPhone, threadId, body, timestampMs, incoming = true, participants = listOf(senderPhone), notify = true)
+            val id = ctx.store(senderPhone, RcsThread.threadId(listOf(senderPhone)), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
             ScreenTracer.note("RCV-MMS writeIncomingMms sender.tail=${senderPhone.takeLast(4)} media=${mediaBytes.size}b path=${path != null} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingMms", e) }
     }
 
-    /** Inbound GROUP MMS (optional media + optional caption). See MEDIA MMS note. */
     fun writeIncomingGroupMms(context: Context, senderPhone: String, toAddresses: List<String>, text: String?, mediaBytes: ByteArray?, mediaMime: String?, timestampMs: Long): Boolean {
         val ctx = AppRef.context ?: context
         return try {
             val members = (listOf(senderPhone) + toAddresses).distinct()
             if (mediaBytes != null && mediaMime != null) saveMedia(ctx, mediaBytes, mediaMime)
-            val threadId = if (members.size >= 2) ctx.getThreadId(members.toSet()) else ctx.getThreadId(senderPhone)
-            val body = captionWithMediaMarker(text, mediaMime)
-            val id = ctx.storeText(senderPhone, threadId, body, timestampMs, incoming = true, participants = members, notify = true)
+            val id = ctx.store(senderPhone, RcsThread.threadId(members), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = members, notify = true)
             ScreenTracer.note("RCV-GROUP-MMS writeIncomingGroupMms members=${members.size} media=${mediaBytes?.size ?: -1} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroupMms", e) }
     }
 
-    // ── internals ───────────────────────────────────────────────────────────
-
-    /**
-     * Insert one telephony-backed text message (SMS provider) + its Room row,
-     * refresh the UI, and optionally post a received-message notification.
-     * Returns the new message id, or 0 on failure.
-     */
-    private fun Context.storeText(
-        address: String,
-        threadId: Long,
-        body: String,
-        tsMs: Long,
-        incoming: Boolean,
-        participants: List<String>,
-        notify: Boolean,
+    /** Insert one RCS message + upsert its conversation, all in Fossify's Room db. */
+    private fun Context.store(
+        address: String, threadId: Long, body: String, tsMs: Long,
+        incoming: Boolean, members: List<String>, notify: Boolean,
     ): Long {
         val type = if (incoming) Sms.MESSAGE_TYPE_INBOX else Sms.MESSAGE_TYPE_SENT
-        val readInt = if (incoming) 0 else 1
-        val newId = insertNewSMS(address, "", body, tsMs, readInt, threadId, type, DEFAULT_SUB_ID)
-        if (newId <= 0L) return 0L
-
+        val id = RcsThread.nextMessageId()
+        val dateSec = (tsMs / 1000L).toInt()
         val photoUri = try { SimpleContactsHelper(this).getPhotoUriFromPhoneNumber(address) } catch (_: Throwable) { "" }
-        val senderName = try {
-            getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true).use { getNameFromAddress(address, it) }
-        } catch (_: Throwable) { address }
-
-        val contacts = ArrayList(participants.ifEmpty { listOf(address) }.map { phone ->
+        val senderName = try { getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true).use { getNameFromAddress(address, it) } } catch (_: Throwable) { address }
+        val mem = members.ifEmpty { listOf(address) }
+        val isGroup = mem.size > 1
+        val contacts = ArrayList(mem.map { phone ->
             val isSender = phone == address
             buildContact(phone, if (isSender) senderName else phone, if (isSender) photoUri else "")
         })
-
         val message = Message(
-            id = newId,
-            body = body,
-            type = type,
-            status = Sms.STATUS_NONE,
-            participants = contacts,
-            date = (tsMs / 1000L).toInt(),
-            read = !incoming,
-            threadId = threadId,
-            isMMS = false,
-            attachment = null,
-            senderPhoneNumber = address,
-            senderName = senderName,
-            senderPhotoUri = photoUri,
+            id = id, body = body, type = type, status = Sms.STATUS_NONE,
+            participants = contacts, date = dateSec, read = !incoming,
+            threadId = threadId, isMMS = false, attachment = null,
+            senderPhoneNumber = address, senderName = senderName, senderPhotoUri = photoUri,
             subscriptionId = DEFAULT_SUB_ID,
         )
         messagesDB.insertOrUpdate(message)
-        getConversations(threadId).firstOrNull()?.let { runCatching { insertOrUpdateConversation(it) } }
-        refreshMessages()
-        refreshConversations()
+
+        val existing = try { conversationsDB.getConversationWithThreadId(threadId) } catch (_: Throwable) { null }
+        val unread = if (incoming) ((existing?.unreadCount ?: 0) + 1) else 0
+        val title = if (isGroup) mem.joinToString(", ") else senderName.ifBlank { address }
+        val conv = Conversation(
+            threadId = threadId, snippet = body, date = dateSec, read = !incoming,
+            title = title, photoUri = photoUri, isGroupConversation = isGroup,
+            phoneNumber = mem.joinToString(", "), unreadCount = unread,
+        )
+        runCatching { insertOrUpdateConversation(conv) }
+        refreshMessages(); refreshConversations()
         if (notify && incoming) {
             val bmp = try { getNotificationBitmap(photoUri) } catch (_: Throwable) { null }
-            showReceivedMessageNotification(newId, address, senderName, body, threadId, bmp)
+            showReceivedMessageNotification(id, address, senderName, body, threadId, bmp)
         }
-        return newId
+        return id
     }
 
     private fun buildContact(phone: String, name: String, photoUri: String): SimpleContact =
-        SimpleContact(
-            rawId = 0,
-            contactId = 0,
-            name = name,
-            photoUri = photoUri,
-            phoneNumbers = arrayListOf(PhoneNumber(value = phone, type = 0, label = "", normalizedNumber = phone)),
-            birthdays = ArrayList(),
-            anniversaries = ArrayList(),
-        )
+        SimpleContact(0, 0, name, photoUri, arrayListOf(PhoneNumber(phone, 0, "", phone)), ArrayList(), ArrayList())
 
-    /** Persist relay media bytes so they are not discarded (M-MMS: wire to MMS provider). */
     private fun saveMedia(context: Context, bytes: ByteArray, mime: String): String? = try {
         val dir = File(context.filesDir, "rcs_mms").apply { mkdirs() }
         val ext = when {
             mime.contains("jpeg") || mime.contains("jpg") -> "jpg"
-            mime.contains("png") -> "png"
-            mime.contains("gif") -> "gif"
+            mime.contains("png") -> "png"; mime.contains("gif") -> "gif"
             mime.contains("mp4") || mime.contains("video") -> "mp4"
-            mime.contains("audio") -> "amr"
-            else -> "bin"
+            mime.contains("audio") -> "amr"; else -> "bin"
         }
-        val f = File(dir, "${tsTag()}_${mediaCounter.incrementAndGet()}.$ext")
-        f.writeBytes(bytes)
-        f.absolutePath
-    } catch (e: Throwable) {
-        Log.w(TAG, "saveMedia failed: ${e.message}")
-        null
-    }
+        val f = File(dir, "${System.currentTimeMillis()}_${mediaCounter.incrementAndGet()}.$ext")
+        f.writeBytes(bytes); f.absolutePath
+    } catch (e: Throwable) { Log.w(TAG, "saveMedia failed: ${e.message}"); null }
 
     private fun captionWithMediaMarker(text: String?, mime: String?): String {
         val caption = text?.trim().orEmpty()
         val marker = when {
-            mime == null -> ""
-            mime.startsWith("image") -> "📷 photo"
-            mime.startsWith("video") -> "🎥 video"
-            mime.startsWith("audio") -> "🎤 audio"
+            mime == null -> ""; mime.startsWith("image") -> "📷 photo"
+            mime.startsWith("video") -> "🎥 video"; mime.startsWith("audio") -> "🎤 audio"
             else -> "📎 attachment"
         }
         return when {
@@ -253,8 +201,6 @@ object TextraDbBridge {
             else -> marker.ifEmpty { "📎 attachment" }
         }
     }
-
-    private fun tsTag(): Long = System.currentTimeMillis()
 
     private fun fail(where: String, e: Throwable): Boolean {
         Log.w(TAG, "$where failed: ${e.javaClass.simpleName}: ${e.message}")

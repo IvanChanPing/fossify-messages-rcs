@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Serialize pairing attempts to prevent long-poll collisions and add diagnostic tracing for dropped GaiaEvent and empty-correlation frames
 
+- Add send-path RCS diagnostics and switch TextraDbBridge to direct Room writes for non-default-SMS companion operation
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

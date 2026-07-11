@@ -1594,6 +1594,14 @@ class ThreadActivity : SimpleActivity() {
             refreshedSinceSent = false
             if (!com.textrcs.bridge.RcsSend.trySend(this, addresses, text, attachments.isNotEmpty())) {
                 sendMessageCompat(text, addresses, subscriptionId, attachments, messageToResend)
+            } else if (addresses.size == 1) {
+                // RCS handled the transmit but writes no local row (and Google's
+                // own-send echo is skipped since it carries our tmpID). Persist
+                // the outgoing message into THIS thread so it shows as a sent
+                // bubble and the getMessages(threadId) refresh below picks it up.
+                com.textrcs.bridge.TextraDbBridge.writeOutgoingToThread(
+                    threadId, addresses.first(), text, System.currentTimeMillis()
+                )
             }
             ensureBackgroundThread {
                 val messages = getMessages(threadId, limit = maxOf(1, attachments.size))

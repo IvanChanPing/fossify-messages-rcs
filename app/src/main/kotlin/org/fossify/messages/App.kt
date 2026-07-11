@@ -19,6 +19,7 @@ class App : FossifyApp() {
         super.onCreate()
         com.textrcs.bridge.AppRef.init(this)
         com.textrcs.bridge.RcsSpam.init(this)
+        com.textrcs.diag.RustLogStreamer.start()
         com.textrcs.wake.ConnectionManager.installForegroundTracking(this)
         if (hasPermission(PERMISSION_READ_CONTACTS)) {
             listOf(

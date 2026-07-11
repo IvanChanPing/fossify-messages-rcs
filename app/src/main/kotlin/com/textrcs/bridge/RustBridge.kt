@@ -260,9 +260,35 @@ object RustBridge {
             }
         }
         val rc = client ?: throw IllegalStateException("RustBridge has no client")
-        ScreenTracer.note("RUST sendText → recipient.tail=${recipientPhone.takeLast(4)} body.len=${body.length}")
-        runBlocking { rc.sendText(recipientPhone, body) }
-        ScreenTracer.note("RUST sendText OK recipient.tail=${recipientPhone.takeLast(4)}")
+        // DIAGNOSTIC: dump the exact routing data the Rust send will use. The
+        // send RESPONSE (GetOrCreateConversation) can only route back if
+        // destRegistrationId matches the phone; that id changed every pairing,
+        // so confirm what the live session actually holds.
+        val s = try { SessionStore(context.applicationContext).load() } catch (_: Throwable) { null }
+        ScreenTracer.note(
+            "RUST sendText → recipient.tail=${recipientPhone.takeLast(4)} body.len=${body.length} " +
+                "destRegId=${s?.destRegistrationId ?: "<null>"} mobile.srcId.tail=${s?.mobileDevice?.sourceID?.takeLast(6) ?: "?"} " +
+                "browser.srcId.tail=${s?.browserDevice?.sourceID?.takeLast(6) ?: "?"} cookies.n=${s?.cookies?.size ?: -1} tachyon.len=${s?.tachyonAuthToken?.size ?: -1}"
+        )
+        // Watchdog: prove whether rc.sendText hangs (and for how long) vs returns.
+        val startNs = System.nanoTime()
+        val watchdog = scope.launch {
+            var sec = 0
+            while (true) {
+                kotlinx.coroutines.delay(3000)
+                sec += 3
+                ScreenTracer.note("RUST sendText WATCHDOG still-running elapsed=${sec}s recipient.tail=${recipientPhone.takeLast(4)}")
+            }
+        }
+        try {
+            runBlocking { rc.sendText(recipientPhone, body) }
+            ScreenTracer.note("RUST sendText OK recipient.tail=${recipientPhone.takeLast(4)} elapsedMs=${(System.nanoTime() - startNs) / 1_000_000}")
+        } catch (e: Throwable) {
+            ScreenTracer.note("RUST sendText THREW ${e.javaClass.simpleName}: ${e.message} elapsedMs=${(System.nanoTime() - startNs) / 1_000_000}")
+            throw e
+        } finally {
+            watchdog.cancel()
+        }
     }
 
     /** Fire-and-forget read receipt. Best-effort; logs on failure. */

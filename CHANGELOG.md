@@ -32,6 +32,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Make Room the single main conversation db and merge synthetic RCS threads into their real Telephony thread so a contact never shows twice
 
+- Add a Settings entry that scans stored messages for spam and blocks/archives matches
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

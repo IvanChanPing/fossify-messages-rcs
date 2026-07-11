@@ -109,6 +109,7 @@ class SettingsActivity : SimpleActivity() {
         setupConnectGoogleMessages()
         setupMessageWakeup()
         setupSpamLog()
+        setupSpamScan()
         setupChangeDateTimeFormat()
         setupFontSize()
         setupShowCharacterCounter()
@@ -236,6 +237,19 @@ class SettingsActivity : SimpleActivity() {
     private fun setupSpamLog() = binding.apply {
         settingsSpamLogHolder.setOnClickListener {
             startActivity(Intent(this@SettingsActivity, com.textrcs.spam.SpamLogActivity::class.java))
+        }
+    }
+
+    private fun setupSpamScan() = binding.apply {
+        settingsSpamScanHolder.setOnClickListener {
+            android.widget.Toast.makeText(
+                this@SettingsActivity, "Scanning messages for spam…", android.widget.Toast.LENGTH_SHORT,
+            ).show()
+            com.textrcs.spam.SpamScanner.scan(this@SettingsActivity) { scanned, flagged ->
+                val msg = if (scanned < 0) "A scan is already running…"
+                else "Scanned $scanned · flagged $flagged as spam (blocked + archived)"
+                android.widget.Toast.makeText(this@SettingsActivity, msg, android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 

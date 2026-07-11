@@ -17,6 +17,10 @@ class App : FossifyApp() {
 
     override fun onCreate() {
         super.onCreate()
+        com.textrcs.bridge.AppRef.init(this)
+        if (com.textrcs.protocol.SessionStore(this).hasSession()) {
+            try { startForegroundService(android.content.Intent(this, com.textrcs.receive.ReceiveService::class.java)) } catch (_: Exception) {}
+        }
         if (hasPermission(PERMISSION_READ_CONTACTS)) {
             listOf(
                 ContactsContract.Contacts.CONTENT_URI,

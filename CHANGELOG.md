@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add protobuf-java 3.24.4 dependency and update RCS engine integration journal (M2 complete, M3/M4 next)
 
+- Add Google Messages RCS integration (pairing UI, receive service, send bridge) behind the existing engine with SMS/MMS fallback
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

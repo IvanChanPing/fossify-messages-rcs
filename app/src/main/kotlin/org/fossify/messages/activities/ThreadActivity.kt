@@ -1592,7 +1592,9 @@ class ThreadActivity : SimpleActivity() {
 
         try {
             refreshedSinceSent = false
-            sendMessageCompat(text, addresses, subscriptionId, attachments, messageToResend)
+            if (!com.textrcs.bridge.RcsSend.trySend(this, addresses, text, attachments.isNotEmpty())) {
+                sendMessageCompat(text, addresses, subscriptionId, attachments, messageToResend)
+            }
             ensureBackgroundThread {
                 val messages = getMessages(threadId, limit = maxOf(1, attachments.size))
                     .filterNotInByKey(messages) { it.getStableId() }

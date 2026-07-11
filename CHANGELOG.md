@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Remove default-SMS app requirement so the app runs as an RCS companion alongside Google Messages
 
+- Add WebView navigation and error diagnostics plus cookie-name logging to the pairing flow
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

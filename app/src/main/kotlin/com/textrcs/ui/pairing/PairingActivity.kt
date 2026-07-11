@@ -124,10 +124,26 @@ class PairingActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
 
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                com.textrcs.diag.PairingTrace.log("WEBVIEW", "started", "url=${url?.take(180)}")
+            }
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                com.textrcs.diag.PairingTrace.log("WEBVIEW", "onPageFinished", "url=${url?.take(80) ?: "null"}")
+                com.textrcs.diag.PairingTrace.log("WEBVIEW", "finished", "url=${url?.take(180)}", "cookies=[${cookieNames()}]")
                 tryHarvestSapisid(url)
+            }
+            override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
+                com.textrcs.diag.PairingTrace.log("WEBVIEW", "nav", "m=${request?.method}", "url=${request?.url?.toString()?.take(180)}")
+                return false
+            }
+            override fun onReceivedError(view: WebView?, request: android.webkit.WebResourceRequest?, error: android.webkit.WebResourceError?) {
+                super.onReceivedError(view, request, error)
+                if (request?.isForMainFrame == true) com.textrcs.diag.PairingTrace.log("WEBVIEW", "ERR", "code=${error?.errorCode}", "desc=${error?.description}", "url=${request.url?.toString()?.take(180)}")
+            }
+            override fun onReceivedHttpError(view: WebView?, request: android.webkit.WebResourceRequest?, errorResponse: android.webkit.WebResourceResponse?) {
+                super.onReceivedHttpError(view, request, errorResponse)
+                if (request?.isForMainFrame == true) com.textrcs.diag.PairingTrace.log("WEBVIEW", "HTTP", "code=${errorResponse?.statusCode}", "url=${request.url?.toString()?.take(180)}")
             }
         }
         com.textrcs.diag.PairingTrace.log("WEBVIEW", "loadUrl", "url=${GMessagesConstants.GAIA_LOGIN_URL.take(80)}")
@@ -139,6 +155,15 @@ class PairingActivity : Activity() {
      * SAPISID / __Secure-3PAPISID. Once present, copy cookies into our
      * GMessagesHttpClient jar and proceed to SignInGaia.
      */
+    /** Cookie NAMES (not values) present for the pairing domains — safe to log. */
+    private fun cookieNames(): String = try {
+        val cm = CookieManager.getInstance()
+        listOf("https://messages.google.com", "https://accounts.google.com").joinToString(" | ") { d ->
+            val names = (cm.getCookie(d) ?: "").split("; ").mapNotNull { val e = it.indexOf('='); if (e > 0) it.substring(0, e) else null }
+            d.removePrefix("https://").substringBefore('.') + ":" + names.joinToString(",")
+        }
+    } catch (_: Throwable) { "?" }
+
     private fun tryHarvestSapisid(url: String?) {
         // Cookie lookup URL mirrors Beeper's exact call.
         //   WebUtils.java:25  -> CookieManager.getInstance().getCookie(domain)

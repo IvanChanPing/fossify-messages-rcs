@@ -1,4 +1,8 @@
 # Changelog
+
+### 2026-07-11 22:48 — Pairing: single-pass sign-in
+- Cookie-store re-poll (up to 8×700ms) after Google login on /web/config, so sign-in auto-continues when the *APISID auth cookie lands a few hundred ms after onPageFinished — no more stalling on the config page / needing a second Connect tap.
+
 All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
@@ -33,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Make Room the single main conversation db and merge synthetic RCS threads into their real Telephony thread so a contact never shows twice
 
 - Add a Settings entry that scans stored messages for spam and blocks/archives matches
+
+- Re-poll the cookie store after Google login so pairing sign-in auto-continues in a single pass instead of stalling on the config page
 
 ## [Unreleased]
 

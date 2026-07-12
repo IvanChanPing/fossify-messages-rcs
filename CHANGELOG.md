@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Restore always-on foreground ReceiveService with a permanent connection hold so incoming RCS messages are received again
 
+- Fix on-demand wake receive by delivering server-replay frames while persisting a dedup set and suppressing backlog notification spam
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

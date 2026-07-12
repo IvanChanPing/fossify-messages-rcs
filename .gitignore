@@ -19,3 +19,8 @@ fastlane/report.xml
 /app/src/main/jniLibs/x86/
 /app/src/main/jniLibs/x86_64/
 /app/src/main/jniLibs/armeabi-v7a/
+
+# Internal dev notes — never publish
+docs/RCS_ENGINE_INTEGRATION_JOURNAL.md
+docs/ONDEVICE_TEST.md
+docs/LOGGING_POINTS_INVENTORY.md

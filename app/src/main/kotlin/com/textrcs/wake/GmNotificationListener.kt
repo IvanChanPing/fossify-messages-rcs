@@ -8,6 +8,9 @@ import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import android.util.Log
 import com.textrcs.diag.ScreenTracer
+import com.textrcs.bridge.RcsSpam
+import org.fossify.messages.extensions.getThreadId
+import org.fossify.messages.extensions.showReceivedMessageNotification
 
 /**
  * GmNotificationListener — the zero-battery WAKE SOURCE.
@@ -74,13 +77,58 @@ class GmNotificationListener : NotificationListenerService() {
             Log.d(TAG, "ignoring non-message GM notification (service/sync)")
             return
         }
-        ScreenTracer.note("GMWAKE posted pkg=$pkg id=${sbn.id} → triggerWake")
+        ScreenTracer.note("GMWAKE posted pkg=$pkg id=${sbn.id} → notify+wake")
         Log.i(TAG, "GM notification posted → wake")
+        // Fire OUR notification immediately, copying the message content
+        // straight from the Google Messages notification — this is the trigger
+        // anyway, so the user is notified even if the RCS download that follows
+        // fails. Off the callback thread (the spam classifier can be slow).
+        Thread { fireOurNotification(sbn) }.start()
         try {
             ConnectionManager.triggerWake(applicationContext)
         } catch (e: Throwable) {
             Log.w(TAG, "triggerWake failed: ${e.javaClass.simpleName}: ${e.message}")
         }
+    }
+
+    /**
+     * Post our own new-message notification using the sender + text copied out
+     * of the Google Messages notification. Independent of the download: the
+     * user gets notified regardless of whether the RCS pull succeeds. The
+     * subsequent download populates the actual thread but writes SILENTLY
+     * (TextraDbBridge.writeIncoming notify=false) so there is no double.
+     */
+    private fun fireOurNotification(sbn: StatusBarNotification) {
+        try {
+            val extras = sbn.notification?.extras ?: return
+            val sender = extras.getCharSequence(android.app.Notification.EXTRA_TITLE)
+                ?.toString()?.trim().orEmpty()
+            val body = extras.getCharSequence(android.app.Notification.EXTRA_TEXT)
+                ?.toString()?.trim().orEmpty()
+            if (sender.isEmpty() || body.isEmpty()) return
+            val ctx = applicationContext
+            // Same classifier the thread uses — don't notify for spam/scam.
+            if (RcsSpam.isSpam(ctx, body, sender)) {
+                ScreenTracer.note("GMWAKE spam — notification suppressed sender=${sender.take(12)}")
+                return
+            }
+            // Best-effort thread routing: only resolve a threadId when the
+            // title is a phone number (a contact NAME would pollute the thread
+            // table). Either way the notification still shows the content.
+            val threadId = if (looksLikePhone(sender)) {
+                try { ctx.getThreadId(sender) } catch (_: Throwable) { 0L }
+            } else 0L
+            val messageId = sbn.postTime xor sender.hashCode().toLong()
+            ctx.showReceivedMessageNotification(messageId, sender, sender, body, threadId, null)
+            ScreenTracer.note("GMWAKE fired our notification sender=${sender.take(12)} body.len=${body.length} thread=$threadId")
+        } catch (e: Throwable) {
+            Log.w(TAG, "fireOurNotification failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    private fun looksLikePhone(s: String): Boolean {
+        val digits = s.count { it.isDigit() }
+        return digits >= 7 && s.all { it.isDigit() || it in "+ ()-." }
     }
 
     /**

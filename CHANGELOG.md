@@ -59,6 +59,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fire the new-message notification from the Google Messages notification itself, independent of the RCS download, and write the downloaded thread row silently to prevent duplicate notifications
 
+- Record inbound 1:1 message rows' Google messageID in RcsIdMap for future reaction/receipt targeting
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

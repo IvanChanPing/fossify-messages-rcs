@@ -25,8 +25,7 @@ import java.util.Locale
  * **Clear spam log** button empties the log (does not unblock).
  *
  * Reached from Settings → "Blocked spam messages". Plain programmatic UI (no
- * binding) — a utility screen, kept simple. STATUS: compile-target;
- * on-device UNVERIFIED.
+ * binding) — a utility screen, kept simple.
  */
 class SpamLogActivity : Activity() {
 

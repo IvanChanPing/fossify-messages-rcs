@@ -41,8 +41,7 @@ import org.fossify.messages.extensions.showReceivedMessageNotification
  * buzz), but if the GM notification channel is fully BLOCKED, GM posts nothing
  * and there is nothing to wake on.
  *
- * STATUS: compile-only / DEVICE-UNVERIFIED (no device in build env). Logged via
- * Log tag "TextRCSGmWake" + ScreenTracer.
+ * Logged via Log tag "TextRCSGmWake" + ScreenTracer.
  */
 class GmNotificationListener : NotificationListenerService() {
 

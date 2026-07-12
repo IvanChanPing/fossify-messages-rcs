@@ -55,9 +55,7 @@ import java.util.concurrent.atomic.AtomicLong
  *   - [onActivity] — RustBridge.Sink, on every live received event, to extend
  *     the receive quiet-timer (so a multi-part / burst receive isn't cut off).
  *
- * STATUS: compile-only / DEVICE-UNVERIFIED in this build env (no radio). The
- * ack-window timing and the wake reachability are device-only unknowns —
- * heavily logged (Log tag "TextRCSConn" + ScreenTracer) so a device trace
+ * Heavily logged (Log tag "TextRCSConn" + ScreenTracer) so a device trace
  * shows exactly when it connects, receives, acks, and disconnects.
  */
 object ConnectionManager {

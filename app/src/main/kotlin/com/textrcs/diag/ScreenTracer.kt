@@ -18,7 +18,6 @@ import java.util.concurrent.atomic.AtomicInteger
  * collector URL ships in source). The upload queue is bounded (drop when
  * >MAX_QUEUE in flight) and each line is length-capped, so a burst can't OOM.
  *
- * STATUS: compile-target; on-device upload not yet exercised.
  */
 object ScreenTracer {
     private const val TAG = "TextRCS"

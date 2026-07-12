@@ -20,7 +20,6 @@ import com.textrcs.send.SendManager
  * GetOrCreateConversation; RCS media-send needs an upload path — both TODO).
  * SendManager.sendText is non-blocking (own executor) so this is UI-thread safe.
  *
- * STATUS: compile-target; on-device send NOT yet exercised.
  */
 object RcsSend {
     fun trySend(context: Context, addresses: Collection<String>, text: String, hasAttachments: Boolean): Boolean {

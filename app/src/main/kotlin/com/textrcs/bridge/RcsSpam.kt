@@ -24,7 +24,6 @@ import java.io.File
  * SUSPICIOUS/CLEAN pass through. spamClassify is suspend → wrapped in
  * runBlocking on the already-background receive thread.
  *
- * STATUS: compile-target; on-device classification NOT yet exercised.
  */
 object RcsSpam {
     @Volatile private var configured = false

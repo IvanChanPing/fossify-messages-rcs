@@ -41,7 +41,6 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * MEDIA MMS: media bytes are persisted to `filesDir/rcs_mms/`; the caption text
  * is stored now. Rich in-thread image rendering is the tracked "M-MMS" follow-up.
- * STATUS: compile-target; on-device UNVERIFIED.
  */
 object TextraDbBridge {
 

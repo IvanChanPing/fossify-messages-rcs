@@ -18,7 +18,6 @@ package com.textrcs.control
  * channel we deliberately do NOT ship in Fossify). Replacing it with this
  * behaviour-preserving stub keeps the integration in scope.
  *
- * STATUS: compile-only shim; no runtime behaviour to verify (it is a no-op).
  */
 object Hooks {
 

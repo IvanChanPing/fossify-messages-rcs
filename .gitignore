@@ -11,3 +11,11 @@ keystore.properties
 fastlane/fastlane.json
 fastlane/report.xml
 .kotlin/
+
+# --- RCS fork additions ---
+# Built APK is a build output, not source
+*.apk
+# Non-arm64 engine libs are cargo-ndk build outputs (arm64 .so is kept)
+/app/src/main/jniLibs/x86/
+/app/src/main/jniLibs/x86_64/
+/app/src/main/jniLibs/armeabi-v7a/

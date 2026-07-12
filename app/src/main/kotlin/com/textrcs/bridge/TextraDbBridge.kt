@@ -81,13 +81,11 @@ object TextraDbBridge {
             // folder") and no notification is posted — so it stays reviewable
             // instead of vanishing. (RcsSpam.isSpam already block-listed the
             // sender and recorded it in the SpamLog viewer.)
-            // Notify only for reasonably-recent messages so the FIRST wake
-            // after install (which replays the server's whole backlog) writes
-            // silently instead of firing dozens of notifications — the
-            // persistent seen-set dedups repeats on later wakes. A 12h window
-            // still notifies messages missed during a long sleep.
-            val recent = System.currentTimeMillis() - timestampMs < 12L * 60 * 60 * 1000
-            val id = ctx.store(senderPhone, threadId, body, timestampMs, incoming = true, members = listOf(senderPhone), notify = !spam && recent)
+            // Notification is fired by GmNotificationListener directly from the
+            // Google Messages notification (immediate, and independent of this
+            // download), so the download writes the thread row SILENTLY to
+            // avoid a double notification.
+            val id = ctx.store(senderPhone, threadId, body, timestampMs, incoming = true, members = listOf(senderPhone), notify = false)
             if (spam) {
                 try { ctx.updateConversationArchivedStatus(threadId, true) } catch (_: Throwable) {}
                 ScreenTracer.note("RCV writeIncoming SPAM archived sender.tail=${senderPhone.takeLast(4)} threadId=$threadId id=$id")

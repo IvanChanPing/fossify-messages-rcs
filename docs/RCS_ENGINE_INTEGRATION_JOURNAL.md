@@ -344,3 +344,16 @@ Build GREEN. DEVICE-UNVERIFIED (user's test window closed; needs Google Messages
 OPEN: whether the buffered message actually arrives on the wake-reconnect long-poll when
 SetActiveSession 404s — if the server withholds delivery without an active session, isOld-delivery
 alone won't surface it and the SetActiveSession/session-binding issue must also be solved. Confirm on device.
+
+## 2026-07-12 — Notify from the GM notification directly (fire regardless of download)
+User: fire OUR notification regardless of whether the download succeeded, copying the content from
+the Google Messages notification (that's the trigger anyway).
+DONE: `GmNotificationListener.onNotificationPosted` now copies EXTRA_TITLE(sender)+EXTRA_TEXT(body)
+from the GM notification, spam-checks (RcsSpam.isSpam), and fires our notification immediately via
+`showReceivedMessageNotification` (best-effort threadId only when the title is a phone number) —
+independent of the RCS download, on a background thread. The download (triggerWake) still runs to
+populate the thread but `TextraDbBridge.writeIncoming` now writes SILENTLY (notify=false) so there's
+no double notification. Build GREEN, device-unverified.
+Known considerations: (a) if stock GM notifications are enabled the user sees GM's + ours (didn't
+cancel GM's — could add cancelNotification(sbn.key) to replace it); (b) notification tap opens the
+right thread only when the sender resolves to a phone.

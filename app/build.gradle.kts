@@ -142,7 +142,7 @@ detekt {
 
 dependencies {
     implementation("com.google.protobuf:protobuf-java:3.24.4")
-    implementation("net.java.dev.jna:jna:5.13.0@aar")
+    implementation("net.java.dev.jna:jna:5.19.1@aar")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation(libs.fossify.commons)

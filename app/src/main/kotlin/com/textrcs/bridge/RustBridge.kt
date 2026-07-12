@@ -368,16 +368,11 @@ object RustBridge {
      * passed straight through so no add/remove mapping is assumed here.
      * Fire-and-forget.
      */
-    fun sendReaction(messageId: String, emoji: String, action: Int) {
-        val rc = client ?: return
-        scope.launch {
-            try {
-                rc.sendReaction(messageId, emoji, action)
-                ScreenTracer.note("RUST sendReaction OK msg.len=${messageId.length} emoji=$emoji action=$action")
-            } catch (e: Throwable) {
-                ScreenTracer.note("RUST sendReaction THREW ${e.javaClass.simpleName}: ${e.message}")
-            }
-        }
+    fun sendReaction(context: Context, messageId: String, emoji: String, action: Int) {
+        val rc = ensureClient(context)
+        ScreenTracer.note("RUST sendReaction → msg.len=${messageId.length} emoji=$emoji action=$action")
+        runBlocking { rc.sendReaction(messageId, emoji, action) }
+        ScreenTracer.note("RUST sendReaction OK emoji=$emoji action=$action")
     }
 
     /** Send a "typing…" indicator for a known conversationID. Fire-and-forget. */

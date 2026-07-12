@@ -210,6 +210,24 @@ class SendManager private constructor(private val appContext: Context) {
         }
     }
 
+    /** Send an emoji reaction/tapback. Wakes a brief connection (hold) and
+     *  dispatches on [sendExecutor], like the other sends. */
+    fun sendReaction(googleMessageId: String, emoji: String, action: Int) {
+        val holdToken = com.textrcs.wake.ConnectionManager.newToken("react")
+        com.textrcs.wake.ConnectionManager.acquire(appContext, holdToken)
+        ScreenTracer.note("SEND sendReaction ENTRY emoji=$emoji action=$action")
+        sendExecutor.execute {
+            try {
+                com.textrcs.bridge.RustBridge.sendReaction(appContext, googleMessageId, emoji, action)
+                ScreenTracer.note("SEND sendReaction OK emoji=$emoji action=$action")
+            } catch (e: Throwable) {
+                ScreenTracer.note("SEND sendReaction THREW ${e.javaClass.simpleName}: ${e.message}")
+            } finally {
+                com.textrcs.wake.ConnectionManager.releaseAfter(holdToken, 7_000L)
+            }
+        }
+    }
+
     private fun redact(phone: String): String {
         // [REMOTE_HOOK v0.58] sendmgr_redact_trail_digits — change how many
         // tail digits leak into logs (default 4; set 0 for full redaction).

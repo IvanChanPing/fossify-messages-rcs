@@ -371,7 +371,7 @@ class ThreadAdapter(
                 setTextSize(TypedValue.COMPLEX_UNIT_PX, fontSize)
                 beVisibleIf(message.body.isNotEmpty())
                 setOnLongClickListener {
-                    holder.viewLongClicked()
+                    com.textrcs.ui.Reactions.onBubbleLongPressed(it, message.id) { holder.viewLongClicked() }
                     true
                 }
 
@@ -379,6 +379,8 @@ class ThreadAdapter(
                     holder.viewClicked(message)
                 }
             }
+
+            com.textrcs.ui.Reactions.renderPills(reactionsRow, message.id)
 
             if (message.isReceivedMessage()) {
                 setupReceivedMessageView(messageBinding = this, message = message)

@@ -357,3 +357,16 @@ no double notification. Build GREEN, device-unverified.
 Known considerations: (a) if stock GM notifications are enabled the user sees GM's + ours (didn't
 cancel GM's — could add cancelNotification(sbn.key) to replace it); (b) notification tap opens the
 right thread only when the sender resolves to a phone.
+
+## 2026-07-12 — ID TRANSLATOR built (Google messageID <-> Fossify row id) — prereq for reactions
+User direction: "translate the IDs" — build a translator between Google's Rust-engine messageIDs and
+Fossify's own message IDs (fallback = rebase onto a proven app if it can't be made to work).
+DONE: `com/textrcs/bridge/RcsIdMap.kt` — bounded (2000, LRU), persisted (SharedPreferences JSON, one
+blob, survives process restarts), bidirectional map ourMsgId(Long)<->googleMessageId(String).
+Wired: `TextraDbBridge.store()` gained `googleMessageId` param → records to RcsIdMap after insert;
+`writeIncoming` threads it; `IncomingMessageHandler` passes `data.messageID`. So 1:1 incoming rows now
+carry their Google messageID. Reactions can then: googleIdFor(bubble.id) to SEND, ourIdForGoogle(target)
+to ATTACH inbound. Build GREEN, device-unverified.
+NEXT for reactions: extend the same param to writeIncomingGroup/Mms/GroupMms (identical pattern); then
+render (Signal reactions_pill.xml pattern) + long-press picker + receive-parse. Rebase-onto-better-app
+remains the fallback if this proves unworkable.

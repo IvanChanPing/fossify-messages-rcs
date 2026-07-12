@@ -71,7 +71,7 @@ object TextraDbBridge {
         RcsThread.threadId(members)
     }
 
-    fun writeIncoming(senderPhone: String, body: String, timestampMs: Long): Boolean {
+    fun writeIncoming(senderPhone: String, body: String, timestampMs: Long, googleMessageId: String = ""): Boolean {
         val ctx = AppRef.context ?: return false
         val spam = RcsSpam.isSpam(ctx, body, senderPhone)
         return try {
@@ -85,7 +85,7 @@ object TextraDbBridge {
             // Google Messages notification (immediate, and independent of this
             // download), so the download writes the thread row SILENTLY to
             // avoid a double notification.
-            val id = ctx.store(senderPhone, threadId, body, timestampMs, incoming = true, members = listOf(senderPhone), notify = false)
+            val id = ctx.store(senderPhone, threadId, body, timestampMs, incoming = true, members = listOf(senderPhone), notify = false, googleMessageId = googleMessageId)
             if (spam) {
                 try { ctx.updateConversationArchivedStatus(threadId, true) } catch (_: Throwable) {}
                 ScreenTracer.note("RCV writeIncoming SPAM archived sender.tail=${senderPhone.takeLast(4)} threadId=$threadId id=$id")
@@ -191,7 +191,7 @@ object TextraDbBridge {
     private fun Context.store(
         address: String, threadId: Long, body: String, tsMs: Long,
         incoming: Boolean, members: List<String>, notify: Boolean,
-        refresh: Boolean = true,
+        refresh: Boolean = true, googleMessageId: String = "",
     ): Long {
         val type = if (incoming) Sms.MESSAGE_TYPE_INBOX else Sms.MESSAGE_TYPE_SENT
         val id = RcsThread.nextMessageId()
@@ -212,6 +212,9 @@ object TextraDbBridge {
             subscriptionId = DEFAULT_SUB_ID,
         )
         messagesDB.insertOrUpdate(message)
+        // Link this row to its Google messageID so reactions / per-message
+        // receipts can target it later across the ID boundary (see RcsIdMap).
+        if (googleMessageId.isNotEmpty()) RcsIdMap.record(this, id, googleMessageId)
 
         val existing = try { conversationsDB.getConversationWithThreadId(threadId) } catch (_: Throwable) { null }
         val unread = if (incoming) ((existing?.unreadCount ?: 0) + 1) else 0

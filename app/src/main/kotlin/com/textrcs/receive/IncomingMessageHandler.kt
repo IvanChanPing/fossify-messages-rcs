@@ -540,7 +540,7 @@ object IncomingMessageHandler {
             }
         } else {
             // 1:1 text — SMS path.
-            val wrote = TextraDbBridge.writeIncoming(sender.value, body, ts)
+            val wrote = TextraDbBridge.writeIncoming(sender.value, body, ts, data.messageID)
             Log.i(TAG, "  wrote-to-textra-db=$wrote sender=${sender.value} len=${body.length}")
             ScreenTracer.note(
                 "RCV writeIncoming=$wrote sender.tail=${sender.value.takeLast(6)} " +

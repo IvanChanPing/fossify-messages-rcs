@@ -325,3 +325,22 @@ persistent notification + battery that motivated the on-demand refactor.
 STATUS: compiles (build in progress); RECEIVE-WORKS is DEVICE-UNVERIFIED (user closed the test
 window). Also note the 404 seen in the last logs is partly confounded — user had disabled stock
 Google Messages by then — but user confirms receive was already failing BEFORE that.
+
+## 2026-07-12 — REVERTED always-on (user forbade it); fixed the ON-DEMAND wake model instead
+User: always-on foreground service is FORBIDDEN. Keep the on-demand model — GM notification wakes
+the app → it connects briefly, pulls the new message, then stops.
+REVERTED the App.onCreate always-on ReceiveService + permanent hold.
+ON-DEMAND FIX (the message the app woke to download was being dropped):
+1. `RustBridge.onDataEvent` NO LONGER suppresses `isOld` frames. In the on-demand model a message
+   that arrived while disconnected is replayed as an IsOld frame on the next wake-reconnect — that
+   replay IS the message. Suppressing it dropped exactly what we woke for. Now delivered.
+2. `IncomingMessageHandler.seenMessageIds` is now PERSISTED (SharedPreferences "textrcs_seen",
+   load in loadPersistedConvInfo, save in trimSeen) so the dedup survives the process restarts the
+   wake model causes (process killed between wakes) — prevents re-write/re-notify of the replay.
+3. `TextraDbBridge.writeIncoming` notifies only if the message ts is within 12h — so the FIRST wake
+   after install (replays the whole backlog) writes silently instead of notification-spam; later
+   wakes dedup via the persistent seen-set.
+Build GREEN. DEVICE-UNVERIFIED (user's test window closed; needs Google Messages re-enabled to test).
+OPEN: whether the buffered message actually arrives on the wake-reconnect long-poll when
+SetActiveSession 404s — if the server withholds delivery without an active session, isOld-delivery
+alone won't surface it and the SetActiveSession/session-binding issue must also be solved. Confirm on device.

@@ -101,10 +101,14 @@ object RustBridge {
                 return
             }
             if (isOld) {
-                // Stale replayed frame — mautrix marks IsOld and suppresses
-                // re-emission. Do NOT re-insert into Textra's DB.
-                ScreenTracer.note("RUST onDataEvent OLD suppressed action=$action")
-                return
+                // ON-DEMAND wake model: a message that arrived while we were
+                // disconnected is replayed as an IsOld (server-replay) frame on
+                // the next wake-reconnect. That replay IS the message we woke up
+                // to download — suppressing it (the old behaviour) dropped
+                // exactly what we came for. Deliver it; IncomingMessageHandler's
+                // now-persistent seen-set dedups a genuinely-already-processed
+                // replay so it isn't re-written / re-notified.
+                ScreenTracer.note("RUST onDataEvent OLD delivered (wake-replay) action=$action")
             }
             if (action != actionGetUpdates) {
                 Log.d(TAG, "ignoring non-GET_UPDATES data event action=$action")

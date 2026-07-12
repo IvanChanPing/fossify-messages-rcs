@@ -74,6 +74,7 @@ object IncomingMessageHandler {
     private fun loadPersistedConvInfo(ctx: Context) {
         if (convCacheLoaded) return
         convCacheLoaded = true
+        loadPersistedSeen(ctx)
         // [REMOTE_HOOK v0.88] incoming_convcache_disable — ignore the
         // persisted conversation cache (debug: revert to in-memory only).
         if (Hooks.shouldSkip("incoming_convcache_disable")) return
@@ -109,6 +110,11 @@ object IncomingMessageHandler {
     /** recently delivered messageIDs — guards against long-poll replay. */
     private val seenMessageIds = LinkedHashSet<String>()
     private const val SEEN_CAP = 400
+    /** Persisted so the dedup guard survives the process restarts the on-demand
+     *  wake model causes (process killed between wakes → in-memory set lost →
+     *  every wake would re-deliver the server's replayed backlog). */
+    private const val SEEN_PREFS = "textrcs_seen"
+    private const val SEEN_KEY = "ids"
     /** libgm timestamps above this are microseconds, not milliseconds. */
     private const val MICROS_THRESHOLD = 100_000_000_000_000L
 
@@ -622,6 +628,28 @@ object IncomingMessageHandler {
         while (seenMessageIds.size > SEEN_CAP) {
             seenMessageIds.remove(seenMessageIds.first())
         }
+        persistSeen()
+    }
+
+    /** Load persisted [seenMessageIds] (see [SEEN_PREFS]) so the server's
+     *  replayed backlog isn't re-written / re-notified after a process restart. */
+    private fun loadPersistedSeen(ctx: Context) {
+        try {
+            val ids = ctx.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)
+                .getStringSet(SEEN_KEY, null) ?: return
+            seenMessageIds.addAll(ids)
+            Log.i(TAG, "loaded ${seenMessageIds.size} persisted seen id(s)")
+        } catch (e: Throwable) {
+            Log.w(TAG, "loadPersistedSeen failed: ${e.javaClass.simpleName}: ${e.message}")
+        }
+    }
+
+    private fun persistSeen() {
+        val ctx = appContext ?: return
+        try {
+            ctx.getSharedPreferences(SEEN_PREFS, Context.MODE_PRIVATE)
+                .edit().putStringSet(SEEN_KEY, HashSet(seenMessageIds)).apply()
+        } catch (_: Throwable) {}
     }
 
     // ─────────────────────────────────────────────────────────────────────

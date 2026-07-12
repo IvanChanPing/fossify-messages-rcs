@@ -299,6 +299,11 @@ object IncomingMessageHandler {
                 "ts=${data.timestamp} tmpId=${data.tmpID} parts=${data.messageInfoCount} " +
                 "hasSenderParticipant=${data.hasSenderParticipant()}"
         )
+        // Reactions arrive as a full snapshot (field 19) on the target message
+        // and re-send on every change — handle BEFORE the own-send skip + the
+        // dedup guard below (both would drop a reaction-update that reuses the
+        // original messageID).
+        handleReactions(context, data)
         // [REMOTE_HOOK v0.58] incoming_write_own_sends — also mirror our own
         // outbound sends into Textra's DB (normally skipped via tmpID).
         val isOwnSend = !data.tmpID.isBlank()
@@ -496,11 +501,11 @@ object IncomingMessageHandler {
                     val wrote = if (deliverAsGroup) {
                         TextraDbBridge.writeIncomingGroupMms(
                             context, sender.value, groupMembers,
-                            body.ifEmpty { null }, bytes, mime, ts,
+                            body.ifEmpty { null }, bytes, mime, ts, msgId,
                         )
                     } else {
                         TextraDbBridge.writeIncomingMms(
-                            context, sender.value, body.ifEmpty { null }, bytes, mime, ts,
+                            context, sender.value, body.ifEmpty { null }, bytes, mime, ts, msgId,
                         )
                     }
                     Log.i(
@@ -523,7 +528,7 @@ object IncomingMessageHandler {
             val wrote = TextraDbBridge.writeIncomingGroup(
                 sender.value,
                 convInfo[data.conversationID]?.participantPhones ?: emptyList(),
-                body, ts,
+                body, ts, data.messageID,
             )
             Log.i(
                 TAG,
@@ -622,6 +627,34 @@ object IncomingMessageHandler {
             seenMessageIds.add(messageID)
             trimSeen()
         }
+    }
+
+    /**
+     * Attach an inbound reaction snapshot to its target bubble. Reactions arrive
+     * as the full `reactions` set (field 19) on the target Message and re-send on
+     * every change, so this REPLACES the stored set. Maps Google's messageID back
+     * to our row via [com.textrcs.bridge.RcsIdMap]; a target we never stored (id
+     * unknown) is skipped.
+     */
+    private fun handleReactions(context: Context, data: com.textrcs.gmproto.conversations.Message) {
+        if (Hooks.shouldSkip("incoming_reactions_disable")) return
+        val googleId = data.messageID
+        if (googleId.isEmpty()) return
+        val ourId = com.textrcs.bridge.RcsIdMap.ourIdForGoogle(context, googleId) ?: return
+        if (data.reactionsCount == 0 &&
+            com.textrcs.bridge.RcsReactionStore.pills(context, ourId).isEmpty()
+        ) return
+        val snapshot = LinkedHashMap<String, String>()
+        for (i in 0 until data.reactionsCount) {
+            val entry = data.getReactions(i)
+            if (!entry.hasData()) continue
+            val emoji = entry.data.unicode
+            if (emoji.isEmpty()) continue
+            for (pid in entry.participantIDsList) snapshot[pid] = emoji
+        }
+        com.textrcs.bridge.RcsReactionStore.setSnapshot(context, ourId, snapshot)
+        ScreenTracer.note("RCV reactions msg=$googleId our=$ourId reactors=${snapshot.size}")
+        org.fossify.messages.helpers.refreshMessages()
     }
 
     private fun trimSeen() {

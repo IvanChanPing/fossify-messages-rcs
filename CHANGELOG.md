@@ -61,6 +61,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Record inbound 1:1 message rows' Google messageID in RcsIdMap for future reaction/receipt targeting
 
+- Add inbound and outbound RCS reaction (tapback) support, rendering reaction pills on message bubbles
+
 ## [Unreleased]
 
 ## [1.8.0] - 2026-01-30

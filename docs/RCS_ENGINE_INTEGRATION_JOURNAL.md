@@ -370,3 +370,20 @@ to ATTACH inbound. Build GREEN, device-unverified.
 NEXT for reactions: extend the same param to writeIncomingGroup/Mms/GroupMms (identical pattern); then
 render (Signal reactions_pill.xml pattern) + long-press picker + receive-parse. Rebase-onto-better-app
 remains the fallback if this proves unworkable.
+
+## 2026-07-12 — EMOJI REACTIONS (all 4 steps) built on the ID translator
+Referenced Signal (reactions_pill + long-press quick-row). All compile GREEN, device-unverified.
+1. ID mapping extended to group/MMS incoming writers (writeIncomingGroup/Mms/GroupMms + callers pass data.messageID).
+2. RENDER: `res/layout/item_message.xml` gained `reactions_row` (pills under the bubble, message side);
+   `ThreadAdapter.setupView` → `com.textrcs.ui.Reactions.renderPills`. Pills = rounded emoji+count chips.
+3. PICKER+SEND: long-press bubble → `Reactions.onBubbleLongPressed` shows a PopupWindow quick-emoji row
+   (👍❤️😂😮😢🙏 + "⋮" that still opens the old select/copy/delete action mode). Pick →
+   toggle logic (ADD=1/SWITCH=3/REMOVE=2 by RcsReactionStore.myEmoji) → `SendManager.sendReaction`
+   (hold + executor) → `RustBridge.sendReaction(context,...)` (now blocking+ensureClient) → engine send_reaction.
+4. RECEIVE: `IncomingMessageHandler.handleReactions` (runs BEFORE own-send/dedup) reads the reactions
+   snapshot (field 19, ReactionEntry.data.unicode + participantIDs), maps googleId→our row via RcsIdMap,
+   `RcsReactionStore.setSnapshot` (authoritative replace) → refreshMessages() re-renders pills.
+STORE: `RcsReactionStore` (persisted, bounded) — render map (pills) + separate `mine` (toggle), optimistic
+"me" overlay replaced by the next server snapshot (no double-count).
+NEXT/UNVERIFIED on device: does the picker position/tap work; do inbound reactions render; does the
+self-participant show once (not double). Own-SENT-message reactions not yet mapped (we only map incoming).

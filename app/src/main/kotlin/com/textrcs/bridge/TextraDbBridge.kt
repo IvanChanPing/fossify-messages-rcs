@@ -96,12 +96,12 @@ object TextraDbBridge {
         } catch (e: Throwable) { fail("writeIncoming", e) }
     }
 
-    fun writeIncomingGroup(senderPhone: String, memberPhones: List<String>, text: String, timestampMs: Long): Boolean {
+    fun writeIncomingGroup(senderPhone: String, memberPhones: List<String>, text: String, timestampMs: Long, googleMessageId: String = ""): Boolean {
         AppRef.context ?: return false
         if (memberPhones.size < 2 || text.isEmpty()) return false
         return try {
             val ctx = AppRef.context!!
-            val id = ctx.store(senderPhone, ctx.resolveThreadId(memberPhones), text, timestampMs, incoming = true, members = memberPhones, notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(memberPhones), text, timestampMs, incoming = true, members = memberPhones, notify = true, googleMessageId = googleMessageId)
             ScreenTracer.note("RCV-GROUP writeIncomingGroup members=${memberPhones.size} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroup", e) }
@@ -166,22 +166,22 @@ object TextraDbBridge {
         } catch (e: Throwable) { fail("writeSystemMessage", e) }
     }
 
-    fun writeIncomingMms(context: Context, senderPhone: String, text: String?, mediaBytes: ByteArray, mediaMime: String, timestampMs: Long): Boolean {
+    fun writeIncomingMms(context: Context, senderPhone: String, text: String?, mediaBytes: ByteArray, mediaMime: String, timestampMs: Long, googleMessageId: String = ""): Boolean {
         val ctx = AppRef.context ?: context
         return try {
             val path = saveMedia(ctx, mediaBytes, mediaMime)
-            val id = ctx.store(senderPhone, ctx.resolveThreadId(listOf(senderPhone)), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = listOf(senderPhone), notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(listOf(senderPhone)), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = listOf(senderPhone), notify = true, googleMessageId = googleMessageId)
             ScreenTracer.note("RCV-MMS writeIncomingMms sender.tail=${senderPhone.takeLast(4)} media=${mediaBytes.size}b path=${path != null} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingMms", e) }
     }
 
-    fun writeIncomingGroupMms(context: Context, senderPhone: String, toAddresses: List<String>, text: String?, mediaBytes: ByteArray?, mediaMime: String?, timestampMs: Long): Boolean {
+    fun writeIncomingGroupMms(context: Context, senderPhone: String, toAddresses: List<String>, text: String?, mediaBytes: ByteArray?, mediaMime: String?, timestampMs: Long, googleMessageId: String = ""): Boolean {
         val ctx = AppRef.context ?: context
         return try {
             val members = (listOf(senderPhone) + toAddresses).distinct()
             if (mediaBytes != null && mediaMime != null) saveMedia(ctx, mediaBytes, mediaMime)
-            val id = ctx.store(senderPhone, ctx.resolveThreadId(members), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = members, notify = true)
+            val id = ctx.store(senderPhone, ctx.resolveThreadId(members), captionWithMediaMarker(text, mediaMime), timestampMs, incoming = true, members = members, notify = true, googleMessageId = googleMessageId)
             ScreenTracer.note("RCV-GROUP-MMS writeIncomingGroupMms members=${members.size} media=${mediaBytes?.size ?: -1} id=$id")
             id > 0L
         } catch (e: Throwable) { fail("writeIncomingGroupMms", e) }

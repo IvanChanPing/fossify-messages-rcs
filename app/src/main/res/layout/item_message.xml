@@ -65,5 +65,18 @@
             android:textSize="@dimen/normal_text_size"
             tools:drawableEndCompat="@drawable/scheduled_message_icon"
             tools:text="Message content" />
+
+        <!-- Reaction pills, drawn just under the bubble on the message's side
+             (populated by com.textrcs.ui.Reactions.renderPills). -->
+        <LinearLayout
+            android:id="@+id/reactions_row"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/thread_message_body"
+            android:layout_alignStart="@+id/thread_message_body"
+            android:layout_marginStart="@dimen/normal_margin"
+            android:layout_marginTop="-6dp"
+            android:orientation="horizontal"
+            android:visibility="gone" />
     </RelativeLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

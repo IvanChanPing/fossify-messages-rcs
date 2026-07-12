@@ -205,6 +205,28 @@ fun Context.getMessages(
         }
     }
 
+    // RCS messages live in Room (this app need not be the default SMS app, so it
+    // cannot write the Telephony provider). Merge them into the thread view,
+    // de-duped by id so normal Telephony-mirrored rows are not doubled.
+    val dbgTelephonyCount = messages.size
+    var dbgRoomAdded = 0
+    var dbgRoomDupById = 0
+    try {
+        val seenIds = messages.map { it.id }.toHashSet()
+        val roomMsgs = messagesDB.getThreadMessages(threadId)
+        roomMsgs.forEach { m ->
+            if (m.isScheduled) return@forEach
+            if (m.id !in seenIds) { messages.add(m); dbgRoomAdded++ } else dbgRoomDupById++
+        }
+        if (roomMsgs.isNotEmpty() || threadId >= 0x4000_0000_0000L) {
+            com.textrcs.diag.ScreenTracer.note(
+                "MERGE getMessages threadId=$threadId isRcs=${threadId >= 0x4000_0000_0000L} " +
+                    "telephonyRows=$dbgTelephonyCount roomRows=${roomMsgs.size} roomAdded=$dbgRoomAdded " +
+                    "dupById=$dbgRoomDupById final=${messages.size} limit=$limit",
+            )
+        }
+    } catch (e: Exception) { e.printStackTrace() }
+
     messages = messages
         .filter { it.participants.isNotEmpty() }
         .filterNot { it.isScheduled && it.millis() < System.currentTimeMillis() }
@@ -380,6 +402,8 @@ fun Context.getConversations(
     val simpleContactHelper = SimpleContactsHelper(this)
     val blockedNumbers = getBlockedNumbers()
     val unreadMap = getUnreadCountsByThread()
+    var dbgRaw = 0
+    var dbgSkip = 0
     try {
         queryCursorUnsafe(
             uri,
@@ -388,6 +412,7 @@ fun Context.getConversations(
             selectionArgs,
             sortOrder
         ) { cursor ->
+            dbgRaw++
             val id = cursor.getLongValue(Threads._ID)
             var snippet = cursor.getStringValue(Threads.SNIPPET) ?: ""
             if (snippet.isEmpty()) {
@@ -415,6 +440,7 @@ fun Context.getConversations(
                         blockedNumbers
                     )
                 }) {
+                dbgSkip++
                 return@queryCursorUnsafe
             }
 
@@ -451,12 +477,15 @@ fun Context.getConversations(
             config.isArchiveAvailable = false
             return getConversations(threadId, privateContacts)
         } else {
+            com.textrcs.diag.ScreenTracer.note("CONVLIST getConversations SQLiteException: ${sqliteException.message}")
             showErrorToast(sqliteException)
         }
     } catch (e: Exception) {
+        com.textrcs.diag.ScreenTracer.note("CONVLIST getConversations EXCEPTION ${e.javaClass.simpleName}: ${e.message}")
         showErrorToast(e)
     }
 
+    com.textrcs.diag.ScreenTracer.note("CONVLIST getConversations threadIdArg=$threadId cursorRows=$dbgRaw skipped(noPhone/blocked)=$dbgSkip kept=${conversations.size}")
     conversations.sortByDescending { it.date }
     return conversations
 }

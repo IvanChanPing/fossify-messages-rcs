@@ -1,0 +1,105 @@
+name: Release APK
+
+# Builds an installable Fossify Messages (RCS) APK and publishes it as a
+# GitHub Release.
+#
+# Why this exists: the inherited release.yml / testing-build.yml both delegate
+# to the FossifyOrg/.github reusable workflows, which target Google Play and
+# need upstream's Play secrets. This fork has neither, so it has never produced
+# a downloadable build. This workflow is self-contained.
+#
+# Variant: fossDebug. The `release` build type sets minifyEnabled + shrinkResources
+# and proguard-rules.pro carries no keep rules for the JNA-backed uniffi bindings
+# (app/src/main/kotlin/uniffi/textrcs_libgm) or the bundled
+# jniLibs/arm64-v8a/libtextrcs_libgm.so, so R8 would be free to strip the RCS
+# bridge. The debug variant skips minification entirely.
+#
+# Signing: the decoded KEYSTORE_B64 secret is written to ~/.android/debug.keystore,
+# the path AGP's default debug signingConfig reads, so every build is signed with
+# the same key and installs as a drop-in update. Package is org.fossify.messages.debug
+# (the debug build type appends .debug), so it sits alongside a stock Fossify Messages.
+#
+# NOTE: jniLibs ships arm64-v8a only — the APK runs on 64-bit ARM devices.
+
+on:
+  push:
+    tags:
+      - 'rcs-v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to create for this release (e.g. rcs-v20260812.01)'
+        required: true
+      prerelease:
+        description: 'Mark as pre-release'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve release tag
+        run: echo "TAG=${{ inputs.tag || github.ref_name }}" >> "$GITHUB_ENV"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install shared debug signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::error::Repo secret KEYSTORE_B64 is not set. Add it (base64 of the shared debug keystore) so every build is signed with the same key." >&2
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+
+      - name: Assemble foss debug APK
+        run: ./gradlew :app:assembleFossDebug --stacktrace
+
+      - name: Collect release file
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/foss/debug/*.apk)
+          if [ "${#apks[@]}" -ne 1 ]; then
+            printf 'Expected exactly one APK, found %s: %s\n' "${#apks[@]}" "${apks[*]:-<none>}" >&2
+            exit 1
+          fi
+          mkdir -p release-files
+          cp "${apks[0]}" "release-files/fossify-messages-rcs-${TAG}.apk"
+          ls -l release-files
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fossify-messages-rcs-${{ env.TAG }}
+          if-no-files-found: error
+          path: release-files/*.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${TAG}" \
+            --target "${{ github.sha }}" \
+            --title "Fossify Messages RCS ${TAG}" \
+            --notes "Fossify Messages with RCS, built from ${{ github.sha }} on ${{ github.ref_name }}. arm64-v8a only; package org.fossify.messages.debug." \
+            ${{ inputs.prerelease && '--prerelease' || '' }} \
+            release-files/*.apk
